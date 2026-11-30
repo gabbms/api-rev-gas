@@ -48,7 +48,7 @@ afterEach(async () => {
 const event = (payload: Record<string, unknown> = {}) => ({
   event: "message",
   session: "default",
-  payload: { id: "false_5586999998888@c.us_AAA", timestamp: 1793404800, from: "5586999998888@c.us", fromMe: false, body: "oi", hasMedia: false, ...payload },
+  payload: { id: "false_5586999998888@c.us_AAA", timestamp: Math.floor(Date.now() / 1000), from: "5586999998888@c.us", fromMe: false, body: "oi", hasMedia: false, ...payload },
 });
 
 const post = (body: unknown, secret: string | null = SECRET) =>
@@ -61,6 +61,37 @@ describe("WAHA webhook server", () => {
     await app.idle();
     expect(received).toEqual([]);
     expect(await db.select().from(inboundEvents)).toEqual([]);
+  });
+
+  it("ignores a message sent more than 10 minutes ago (delivered late after WhatsApp reconnects), and only once", async () => {
+    const elevenMinutesAgo = Math.floor(Date.now() / 1000) - 11 * 60;
+    await post(event({ id: "old", timestamp: elevenMinutesAgo }));
+    await post(event({ id: "old", timestamp: elevenMinutesAgo }));
+    await app.idle();
+    expect(received).toEqual([]);
+    // Recorded, so a repeated webhook is not even checked again.
+    expect((await db.select().from(inboundEvents)).map((e) => e.id)).toEqual(["old"]);
+  });
+
+  it("handles a message sent less than 10 minutes ago", async () => {
+    await post(event({ id: "recent", timestamp: Math.floor(Date.now() / 1000) - 9 * 60 }));
+    await app.idle();
+    expect(received.map((m) => m.id)).toEqual(["recent"]);
+  });
+
+  it("ignores an old message from an @lid contact too", async () => {
+    resolveLid.mockImplementation(async () => "5586911112222");
+    await post(event({ id: "old-lid", from: "123@lid", timestamp: Math.floor(Date.now() / 1000) - 60 * 60 }));
+    await app.idle();
+    expect(received).toEqual([]);
+  });
+
+  it("with WHATSAPP_MAX_MESSAGE_AGE_MINUTES=0, handles old messages", async () => {
+    await app.close();
+    build({ WHATSAPP_MAX_MESSAGE_AGE_MINUTES: "0" });
+    await post(event({ id: "very-old", timestamp: 1793404800 }));
+    await app.idle();
+    expect(received.map((m) => m.id)).toEqual(["very-old"]);
   });
 
   it("with the secret, answers 200 and hands the message over once", async () => {

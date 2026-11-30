@@ -41,6 +41,14 @@ export function buildWahaWebhookServer(deps: {
   async function take(m: InboundMessage, receivedAt: Date): Promise<void> {
     const fresh = await db.insert(inboundEvents).values({ id: m.id }).onConflictDoNothing().returning({ id: inboundEvents.id });
     if (fresh.length === 0) return; // repeated webhook
+    // When WhatsApp reconnects, it delivers what arrived while it was off, all at once. Answering
+    // a message from hours ago (maybe not even meant for the revenda) makes no sense: skip it.
+    const maxAgeMs = cfg.whatsappMaxMessageAgeMinutes * 60_000;
+    const ageMs = receivedAt.getTime() - m.at.getTime();
+    if (maxAgeMs > 0 && ageMs > maxAgeMs) {
+      console.info(`[whatsapp] mensagem enviada há ${Math.round(ageMs / 60_000)} min (WhatsApp estava desligado); ignorada`);
+      return;
+    }
     const allowed = cfg.whatsappAllowedNumbers;
     const phone = normalizePhone(m.from);
     if (allowed && !(phone && ninthDigitVariants(phone).some((p) => allowed.includes(p)))) {

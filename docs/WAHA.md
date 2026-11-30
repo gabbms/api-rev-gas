@@ -193,6 +193,11 @@ Não há nova tentativa automática: o cliente é convidado a escrever.
 - **O chat simulado diz "Esta conversa é do WhatsApp; responda pelo painel".** É de propósito: o
   número escolhido no chat simulado é de alguém que escreveu pelo WhatsApp, e o chat simulado não pode
   falar no lugar dele. Use outro número no chat simulado.
+- **No terminal: "mensagem enviada há N min (WhatsApp estava desligado); ignorada".** Quando o WAHA
+  fica desligado e volta, o WhatsApp entrega de uma vez tudo o que chegou enquanto isso. O bot ignora as
+  mensagens enviadas há mais de `WHATSAPP_MAX_MESSAGE_AGE_MINUTES` minutos (padrão 10), para não
+  responder conversas antigas, às vezes nem destinadas à revenda. Quem escreveu nesse período precisa
+  mandar de novo. Com `0`, o bot responde a todas.
 - **Não rode o WAHA do projeto Rev-Gás com o mesmo chip ao mesmo tempo.** Os dois disputam a mesma
   conexão. Desligue o outro com `docker compose down` na pasta do Rev-Gás.
 

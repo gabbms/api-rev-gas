@@ -39,6 +39,11 @@ const envSchema = z.object({
   WAHA_WEBHOOK_SECRET: z.string().optional(),
   WAHA_SESSION: z.string().trim().min(1).default("default"),
   WHATSAPP_WEBHOOK_PORT: z.coerce.number({ error: "WHATSAPP_WEBHOOK_PORT deve ser um número" }).int().positive().default(3334),
+  WHATSAPP_MAX_MESSAGE_AGE_MINUTES: z.coerce
+    .number({ error: "WHATSAPP_MAX_MESSAGE_AGE_MINUTES deve ser um número de minutos (0 desliga)" })
+    .int({ error: "WHATSAPP_MAX_MESSAGE_AGE_MINUTES deve ser um número inteiro de minutos" })
+    .min(0, { error: "WHATSAPP_MAX_MESSAGE_AGE_MINUTES não pode ser negativo (0 desliga)" })
+    .default(10),
   WHATSAPP_ALLOWED_NUMBERS: z.string().optional(),
   AUDIO_TRANSCRIPTION: z.enum(["off", "groq"], { error: "AUDIO_TRANSCRIPTION deve ser off ou groq" }).default("off"),
   GROQ_API_KEY: z.string().optional(),
@@ -81,6 +86,8 @@ export type AppConfig = {
   wahaSession: string;
   /** The webhook server's own port (only POST /webhooks/waha). */
   whatsappWebhookPort: number;
+  /** Messages sent longer ago than this (e.g. delivered late when WhatsApp reconnects) are ignored. 0 = off. */
+  whatsappMaxMessageAgeMinutes: number;
   /** DDD + number of who may use the bot over WhatsApp; null = anyone. */
   whatsappAllowedNumbers: string[] | null;
   /** WhatsApp voice notes: "groq" transcribes them (the audio goes to Groq); "off" answers "text only". */
@@ -147,6 +154,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     wahaWebhookSecret: e.WAHA_WEBHOOK_SECRET ?? null,
     wahaSession: e.WAHA_SESSION,
     whatsappWebhookPort: e.WHATSAPP_WEBHOOK_PORT,
+    whatsappMaxMessageAgeMinutes: e.WHATSAPP_MAX_MESSAGE_AGE_MINUTES,
     whatsappAllowedNumbers: allowed,
     audioTranscription: e.AUDIO_TRANSCRIPTION,
     groqApiKey: e.GROQ_API_KEY ?? null,

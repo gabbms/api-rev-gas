@@ -93,6 +93,14 @@ describe("loadConfig", () => {
       expect(() => loadConfig({ ...required, WHATSAPP_PROVIDER: "meta" })).toThrow(/WHATSAPP_PROVIDER/);
     });
 
+    it("WHATSAPP_MAX_MESSAGE_AGE_MINUTES defaults to 10, accepts 0 (off) and rejects anything else", () => {
+      expect(loadConfig(required).whatsappMaxMessageAgeMinutes).toBe(10);
+      expect(loadConfig({ ...required, WHATSAPP_MAX_MESSAGE_AGE_MINUTES: "0" }).whatsappMaxMessageAgeMinutes).toBe(0);
+      expect(loadConfig({ ...required, WHATSAPP_MAX_MESSAGE_AGE_MINUTES: "30" }).whatsappMaxMessageAgeMinutes).toBe(30);
+      expect(() => loadConfig({ ...required, WHATSAPP_MAX_MESSAGE_AGE_MINUTES: "-1" })).toThrow(/WHATSAPP_MAX_MESSAGE_AGE_MINUTES/);
+      expect(() => loadConfig({ ...required, WHATSAPP_MAX_MESSAGE_AGE_MINUTES: "dez" })).toThrow(/WHATSAPP_MAX_MESSAGE_AGE_MINUTES/);
+    });
+
     it("normalizes WHATSAPP_ALLOWED_NUMBERS to DDD + number", () => {
       const c = loadConfig({ ...required, WHATSAPP_ALLOWED_NUMBERS: "5586911112222, 86933334444" });
       expect(c.whatsappAllowedNumbers).toEqual(["86911112222", "86933334444"]);
