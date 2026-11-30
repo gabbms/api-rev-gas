@@ -359,6 +359,60 @@ describe("tools", () => {
       expect(r.content).toContain("João");
       expect(c.customerId).toBeNull();
     });
+
+    it("with the flag on, a RevGás customer without a local profile gets the RevGás address to confirm", async () => {
+      const r = await runTool("buscar_cliente", {}, ctx(), deps(scriptedAnthropic(), { cfg: customersOn }));
+      const body = JSON.parse(r.content);
+      expect(body).toMatchObject({
+        cliente: "cadastro_revgas",
+        nome: "Maria",
+        endereco: { location: "Rua das Flores", number: "120", neighborhood: "Centro", city: "Teresina", state: "PI" },
+        enderecoTexto: "Rua das Flores, 120 – Centro, Teresina/PI",
+      });
+      expect(body.instrucao).toContain("Entregar na Rua das Flores, 120 – Centro?");
+      // The address is only saved after a sale is created.
+      const [profile] = await db.select().from(customerProfiles);
+      expect(profile?.location ?? null).toBeNull();
+    });
+
+    it("with the flag on, the local address (from our last sale) wins over the RevGás one", async () => {
+      await db.insert(customerProfiles).values({
+        phone: "86999998888", name: "Maria", location: "Rua Nova", number: "7", neighborhood: "Fátima",
+        city: "Teresina", state: "PI", emptyCylinders: 0, lastSaleId: 900000001,
+      });
+      const body = JSON.parse((await runTool("buscar_cliente", {}, ctx(), deps(scriptedAnthropic(), { cfg: customersOn }))).content);
+      expect(body).toMatchObject({ cliente: "conhecido", endereco: { location: "Rua Nova", number: "7" } });
+    });
+
+    it("with the flag on, a RevGás customer without a complete address is new, but greeted by name", async () => {
+      fake.customers[0] = { ...fake.customers[0]!, number: null };
+      const c = ctx();
+      const body = JSON.parse((await runTool("buscar_cliente", {}, c, deps(scriptedAnthropic(), { cfg: customersOn }))).content);
+      expect(body).toMatchObject({ cliente: "novo", nome: "Maria" });
+      expect(body.endereco).toBeUndefined();
+      expect(c.customerId).toBe(501);
+    });
+
+    it("with the flag on, finds a RevGás phone saved without the ninth digit", async () => {
+      fake.customers[0] = { ...fake.customers[0]!, phone: "+558699998888" };
+      const c = ctx(); // 86999998888, with the ninth digit
+      const body = JSON.parse((await runTool("buscar_cliente", {}, c, deps(scriptedAnthropic(), { cfg: customersOn }))).content);
+      expect(c.customerId).toBe(501);
+      expect(body.cliente).toBe("cadastro_revgas");
+    });
+
+    it("with the flag on, finds a RevGás phone saved with the ninth digit when WhatsApp sends it without", async () => {
+      await db.update(conversations).set({ phone: "8699998888" }).where(eq(conversations.id, conversationId));
+      const c = { ...ctx(), phone: "8699998888" };
+      await runTool("buscar_cliente", {}, c, deps(scriptedAnthropic(), { cfg: customersOn }));
+      expect(c.customerId).toBe(501);
+    });
+
+    it("with the flag on, asks RevGás only once when the first phone form already matches", async () => {
+      const spy = vi.spyOn(fake, "findCustomersByPhone");
+      await runTool("buscar_cliente", {}, ctx(), deps(scriptedAnthropic(), { cfg: customersOn }));
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("listar_produtos (C2) shows the reference price, prices per payment and the cylinder", async () => {

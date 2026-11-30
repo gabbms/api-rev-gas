@@ -11,3 +11,13 @@ export function normalizePhone(raw: string): string | null {
   }
   return digits.length === 10 || digits.length === 11 ? digits : null;
 }
+
+/**
+ * A mobile number with and without the ninth digit (WhatsApp and RevGás keep some old numbers
+ * without it). Only for mobiles: the 8-digit part starts with 6–9. The given form comes first.
+ */
+export function ninthDigitVariants(phone: string): string[] {
+  if (phone.length === 10 && /[6-9]/.test(phone[2]!)) return [phone, `${phone.slice(0, 2)}9${phone.slice(2)}`];
+  if (phone.length === 11 && phone[2] === "9" && /[6-9]/.test(phone[3]!)) return [phone, `${phone.slice(0, 2)}${phone.slice(3)}`];
+  return [phone];
+}

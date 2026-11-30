@@ -80,6 +80,13 @@ describe("buildTrace", () => {
     ]);
   });
 
+  it("summarises a customer found in the RevGás registration with the name", async () => {
+    await turn("assistant", [use("r", "buscar_cliente")], t(1));
+    await turn("user", [result("r", JSON.stringify({ cliente: "cadastro_revgas", nome: "Maria", endereco: { location: "Rua X" } }))], t(2));
+    const items = await buildTrace(db, conversationId);
+    expect(items).toEqual([expect.objectContaining({ kind: "tool", name: "buscar_cliente", summary: "cliente do cadastro RevGás: Maria" })]);
+  });
+
   it("summarises a new customer and unknown tools briefly", async () => {
     await turn("assistant", [use("a", "buscar_cliente"), use("b", "ferramenta_nova")], t(1));
     await turn("user", [result("a", JSON.stringify({ cliente: "novo", instrucao: "x" })), result("b", "qualquer coisa longa ".repeat(30))], t(2));

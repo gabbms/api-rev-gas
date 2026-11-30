@@ -37,6 +37,7 @@ function summarize(name: string, input: unknown, content: string, isError: boole
     case "buscar_cliente": {
       const v = parse(content);
       if (v?.cliente === "conhecido") return `cliente conhecido${typeof v.nome === "string" ? `: ${v.nome}` : ""}`;
+      if (v?.cliente === "cadastro_revgas") return `cliente do cadastro RevGás${typeof v.nome === "string" ? `: ${v.nome}` : ""}`;
       if (v?.cliente === "novo") return "cliente novo";
       return "concluída";
     }

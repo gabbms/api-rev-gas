@@ -8,7 +8,15 @@ import type { Db } from "../db/client.js";
 import { conversations } from "../db/schema.js";
 import { PAYMENT_LABELS, formatCents } from "../orders/draft.js";
 import type { OrderService } from "../orders/orderService.js";
-import { ALL_PAYMENT_TYPES, RevgasError, acceptedPaymentTypes, type PaymentType, type RevgasClient } from "../revgas/types.js";
+import { ninthDigitVariants } from "../revgas/phone.js";
+import {
+  ALL_PAYMENT_TYPES,
+  RevgasError,
+  acceptedPaymentTypes,
+  type PaymentType,
+  type RevgasClient,
+  type RevgasCustomer,
+} from "../revgas/types.js";
 
 export type ToolContext = {
   conversationId: string;
@@ -300,16 +308,40 @@ async function listarProdutos(ctx: ToolContext, deps: AgentDeps): Promise<ToolRe
   );
 }
 
-/** C1: local profile first; RevGás /customers only when enabled, and never fatal. */
+/**
+ * RevGás customers with this phone, trying it with and without the ninth digit (RevGás keeps
+ * some old numbers without it). Asks again only when the first form finds no one.
+ */
+async function findRevgasCustomers(deps: AgentDeps, phone: string): Promise<RevgasCustomer[]> {
+  for (const variant of ninthDigitVariants(phone)) {
+    const found = await deps.revgas.findCustomersByPhone(variant);
+    if (found.length > 0) return found;
+  }
+  return [];
+}
+
+const filled = (v: string | null | undefined): v is string => typeof v === "string" && v.trim() !== "";
+
+function hasRevgasAddress(c: RevgasCustomer): boolean {
+  return filled(c.location) && filled(c.number) && filled(c.neighborhood) && filled(c.city) && filled(c.state_federation);
+}
+
+/**
+ * C1: local profile first; RevGás /customers only when enabled, and never fatal.
+ * Only the name and the delivery address of a RevGás customer reach the AI (the schema drops the rest),
+ * and that address is saved locally only after a sale is created.
+ */
 async function buscarCliente(ctx: ToolContext, deps: AgentDeps): Promise<ToolResult> {
   const profile = await getProfile(deps.db, ctx.phone);
   let revgasNote: string | undefined;
+  let revgasMatch: RevgasCustomer | undefined;
 
   if (deps.cfg.revgasCustomersEnabled) {
     try {
-      const found = await deps.revgas.findCustomersByPhone(ctx.phone);
+      const found = await findRevgasCustomers(deps, ctx.phone);
       if (found.length === 1) {
         const c = found[0]!;
+        revgasMatch = c;
         ctx.customerId = c.id;
         await deps.db
           .update(conversations)
@@ -327,6 +359,7 @@ async function buscarCliente(ctx: ToolContext, deps: AgentDeps): Promise<ToolRes
     }
   }
 
+  // The address of our last sale is the most recent one: it wins over the RevGás registration.
   if (hasAddress(profile)) {
     const street = `${profile.location}, ${profile.number} – ${profile.neighborhood}`;
     return ok(
@@ -349,11 +382,39 @@ async function buscarCliente(ctx: ToolContext, deps: AgentDeps): Promise<ToolRes
       }),
     );
   }
+
+  if (revgasMatch && hasRevgasAddress(revgasMatch)) {
+    const c = revgasMatch;
+    const street = `${c.location!.trim()}, ${c.number!.trim()} – ${c.neighborhood!.trim()}`;
+    return ok(
+      JSON.stringify({
+        cliente: "cadastro_revgas",
+        nome: c.name,
+        endereco: {
+          location: c.location!.trim(),
+          number: c.number!.trim(),
+          neighborhood: c.neighborhood!.trim(),
+          city: c.city!.trim(),
+          state: c.state_federation!.trim(),
+          ...(filled(c.complement) ? { complement: c.complement.trim() } : {}),
+          ...(filled(c.landmark) ? { landmark: c.landmark.trim() } : {}),
+        },
+        enderecoTexto: `${street}, ${c.city!.trim()}/${c.state_federation!.trim()}`,
+        instrucao:
+          `Cliente do cadastro da revenda, ainda sem pedido por aqui. Cumprimente pelo primeiro nome e confirme: "Entregar na ${street}?" ` +
+          "Se ele disser que mudou, peça o endereço novo. Pergunte também se tem botijão vazio para trocar.",
+      }),
+    );
+  }
+
+  const name = profile?.name ?? revgasMatch?.name;
   return ok(
     JSON.stringify({
       cliente: "novo",
-      ...(profile?.name ? { nome: profile.name } : {}),
-      instrucao: "Cliente sem endereço salvo: pergunte o nome e o endereço completo de entrega.",
+      ...(name ? { nome: name } : {}),
+      instrucao: name
+        ? "Cliente sem endereço salvo: cumprimente pelo nome e pergunte o endereço completo de entrega."
+        : "Cliente sem endereço salvo: pergunte o nome e o endereço completo de entrega.",
       ...(revgasNote ? { observacao: revgasNote } : {}),
     }),
   );

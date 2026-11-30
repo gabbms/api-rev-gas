@@ -39,6 +39,14 @@ Levantamento feito em 2026-11-20 a partir da especificação OpenAPI oficial e d
 **Consequência principal: não conseguimos identificar o cliente pelo telefone com este token.**
 Ver Correção C1.
 
+> **Atualização (2026-11-30): chave nova, do professor.** Mesmo estabelecimento (2580 "RevGás Técnico"),
+> com leitura liberada em `/customers` (237 clientes), `/deliverers` (23) e `/payment-types` (14), além das
+> rotas acima. A busca de clientes foi ligada (`REVGAS_CUSTOMERS_ENABLED=true`). Os telefones vêm como
+> `+55DDDNÚMERO`; `GET /customers?phone=` aceita o número com ou sem o 55, mas **não** acha um número
+> cadastrado sem o nono dígito quando se busca com ele (22 dos 162 telefones estão sem o 9), por isso
+> `buscar_cliente` tenta as duas formas. O cadastro traz CPF/CNPJ, e-mail e limite de crédito: o schema
+> do cliente descarta esses campos, e só nome e endereço de entrega chegam à IA.
+
 ## 3. Rotas usadas pelo projeto
 
 ### 3.1 `POST /sales` — criar venda
@@ -209,6 +217,10 @@ Todas as correções (C1–C8) estão decididas e podem ser implementadas.
     `REVGAS_CUSTOMERS_ENABLED` (padrão `false`). Com `true`, ela roda depois da busca local e
     preenche `revgasCustomerId`. Se der 403, é tratada como "cliente não identificado" e nunca
     derruba a conversa.
+  - **Desde 2026-11-30**, com a chave nova: se o cliente não tem perfil local com endereço mas tem um
+    único cadastro na RevGás com endereço completo, `buscar_cliente` devolve `cliente: "cadastro_revgas"`
+    com nome e endereço, e o bot pede confirmação ("Entregar na Rua X, 120 – Centro?"). O endereço só
+    é gravado no perfil local depois de uma venda criada. O perfil local continua tendo prioridade.
   - Testes: telefone sem perfil vira cliente novo; perfil com endereço é oferecido; venda `created`
     grava o perfil; venda `rejected`/`uncertain` não grava; com `REVGAS_CUSTOMERS_ENABLED=false`
     o `fetch` de `/customers` nunca é chamado.
