@@ -245,6 +245,30 @@ describe("price priority reads", () => {
     expect(f.calls[2]!.url).toBe("https://api.revgas.com/v1/deals?establishment_id=2580&tag_id=5&page=1&page_size=100");
   });
 
+  it("lists the categories that have deals in the establishment, without repeats", async () => {
+    const f = fakeFetch(
+      json(200, { data: [{ id: 1, product_id: 1, payment_type: "PIX", suggested_value: 1, type: "TAG", tag_id: 5 }], pagination: { has_next: true } }),
+      json(200, {
+        data: [
+          { id: 2, product_id: 1, payment_type: "MONEY", suggested_value: 1, type: "TAG", tag_id: 5 },
+          { id: 3, product_id: 1, payment_type: "PIX", suggested_value: 1, type: "TAG", tag_id: 9 },
+        ],
+        pagination: { has_next: false },
+      }),
+    );
+    expect(await client(f.fn).listTagIds(2580)).toEqual([5, 9]);
+    expect(f.calls[0]!.url).toBe("https://api.revgas.com/v1/deals?establishment_id=2580&tag_isnull=false&page=1&page_size=100");
+  });
+
+  it("lists only the ids of the customers in a category, every page", async () => {
+    const f = fakeFetch(
+      json(200, { data: [{ id: 7, name: "Maria", cnpj: "123", phones: ["+5586999998888"] }], pagination: { has_next: true } }),
+      json(200, { data: [{ id: 8, name: "João" }], pagination: { has_next: false } }),
+    );
+    expect(await client(f.fn).listCustomerIdsByTag(5)).toEqual([7, 8]);
+    expect(f.calls[0]!.url).toBe("https://api.revgas.com/v1/customers?tag_id=5&page=1&page_size=100");
+  });
+
   it("reads the payment types of the establishment, every page", async () => {
     const f = fakeFetch(
       json(200, {

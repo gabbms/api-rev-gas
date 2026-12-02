@@ -527,6 +527,18 @@ describe("tools", () => {
     expect(r.isError).toBe(true);
   });
 
+  it("montar_pedido says when a price came from the customer's own deal (for the trace)", async () => {
+    fake.deals.push(pixDeal(23740, 100), { ...pixDeal(23740, 95), id: 9999, type: "CUSTOMER", customer_id: 501 });
+    const on = loadConfig({
+      DATABASE_URL: "postgres://x", REVGAS_API_KEY: "k", ANTHROPIC_API_KEY: "a", REVGAS_CUSTOMERS_ENABLED: "true", REVGAS_PRICE_PRIORITY: "true",
+    });
+    const c = { ...ctx(), customerId: 501 };
+    await db.insert(customerProfiles).values({ phone: "86999998888", revgasCustomerId: 501 });
+    const r = await runTool("montar_pedido", orderInput, c, deps(scriptedAnthropic(), { cfg: on }));
+    expect(r.isError).toBe(false);
+    expect(r.content).toContain("preço do cliente");
+  });
+
   describe("payment types from the configuration and RevGás", () => {
     const povo = loadConfig({ DATABASE_URL: "postgres://x", REVGAS_API_KEY: "k", ANTHROPIC_API_KEY: "a", REVGAS_PAYMENT_TYPES: "PIX,GAS_DO_POVO,CREDITO_CLIENTE" });
     const enumOf = (c: typeof povo) =>

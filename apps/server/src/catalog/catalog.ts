@@ -8,6 +8,7 @@ import {
   type RevgasPaymentType,
   type RevgasProduct,
 } from "../revgas/types.js";
+import type { CustomerTagIndex } from "./tagIndex.js";
 
 export type PriceTable = Partial<Record<PaymentType, number>>;
 
@@ -41,6 +42,8 @@ export type CatalogOptions = {
   now?: () => number;
   /** REVGAS_PRODUCT_IDS: offer only these products and their cylinders. */
   productIds?: number[] | null;
+  /** Customer categories for TAG prices (the customer record does not say its category). */
+  tagIndex?: CustomerTagIndex | null;
   /** Payment types the bot may offer (acceptedPaymentTypes of the configuration). */
   acceptedPayments?: readonly PaymentType[];
 };
@@ -69,6 +72,7 @@ export class Catalog {
   private readonly now: () => number;
   private readonly productIds: number[] | null;
   private readonly accepted: ReadonlySet<string>;
+  private readonly tagIndex: CustomerTagIndex | null;
 
   constructor(
     private readonly client: RevgasClient,
@@ -79,6 +83,7 @@ export class Catalog {
     this.now = opts.now ?? Date.now;
     this.productIds = opts.productIds ?? null;
     this.accepted = new Set(opts.acceptedPayments ?? DEFAULT_PAYMENT_TYPES);
+    this.tagIndex = opts.tagIndex ?? null;
   }
 
   /** Without a customer: general prices. With one: customer > category > general. */
@@ -88,8 +93,9 @@ export class Catalog {
     const layers: [Index, PriceSource][] = [];
     const own = await this.overlay({ customerId: customer.customerId }, "CUSTOMER", base.offered);
     if (own) layers.push([own, "CUSTOMER"]);
-    if (customer.tagId !== null) {
-      const tag = await this.overlay({ tagId: customer.tagId }, "TAG", base.offered);
+    const tagId = customer.tagId ?? this.tagIndex?.tagOf(customer.customerId) ?? null;
+    if (tagId !== null) {
+      const tag = await this.overlay({ tagId }, "TAG", base.offered);
       if (tag) layers.push([tag, "TAG"]);
     }
     layers.push([base.general, "PAYMENT_TYPE"]);

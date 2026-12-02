@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Catalog, referencePriceCents } from "../../src/catalog/catalog.js";
+import { CustomerTagIndex } from "../../src/catalog/tagIndex.js";
 import { FakeRevgasClient } from "../../src/revgas/fakeClient.js";
 import { DEFAULT_PAYMENT_TYPES, RevgasError, acceptedPaymentTypes, type RevgasDeal } from "../../src/revgas/types.js";
 
@@ -209,6 +210,16 @@ describe("Catalog — price priority (CUSTOMER > TAG > PAYMENT_TYPE)", () => {
     const catalog = new Catalog(fake, 2580, { ttlMs: 1000, now });
     expect((await catalog.get(23740, { customerId: 50, tagId: 5 }))?.pricesCents.PIX).toBe(13000);
     expect((await catalog.get(23740, { customerId: 50, tagId: null }))?.priceSources?.PIX).toBe("PAYMENT_TYPE");
+  });
+
+  it("takes the category from the tag index when the customer record has none", async () => {
+    fake.customerTags = [{ customerId: 50, tagId: 5 }];
+    const tagIndex = new CustomerTagIndex(fake, 2580, { now, sleep: async () => {} });
+    await tagIndex.refresh();
+    const catalog = new Catalog(fake, 2580, { ttlMs: 1000, now, tagIndex });
+    const gas = await catalog.get(23740, { customerId: 50, tagId: null });
+    expect(gas?.pricesCents.PIX).toBe(13000);
+    expect(gas?.priceSources?.PIX).toBe("TAG");
   });
 
   it("is unchanged without a customer", async () => {

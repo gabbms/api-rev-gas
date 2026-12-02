@@ -13,6 +13,7 @@ import { Hub, buildServer } from "./http/server.js";
 import { OrderService } from "./orders/orderService.js";
 import { createRevgasClient } from "./revgas/httpClient.js";
 import { acceptedPaymentTypes } from "./revgas/types.js";
+import { customerTagIndexFor } from "./catalog/tagIndex.js";
 
 loadDotenv({ path: new URL("../../../.env", import.meta.url), quiet: true });
 const cfg = loadConfig(process.env);
@@ -20,13 +21,20 @@ const cfg = loadConfig(process.env);
 const { db, close } = createDb(cfg.databaseUrl);
 const revgas = createRevgasClient(cfg, db);
 // C2: prices come from RevGás deals (/deals), cached; warmed up now so the first customer doesn't wait.
+// TAG prices: which category each RevGás customer is in (only with REVGAS_PRICE_PRIORITY).
+const tagIndex = customerTagIndexFor(cfg, revgas);
 const catalog = new Catalog(revgas, cfg.revgasEstablishmentId, {
+  tagIndex,
   productIds: cfg.revgasProductIds,
   acceptedPayments: acceptedPaymentTypes(cfg.revgasPaymentTypes, cfg.revgasValegasEnabled),
 });
 void catalog
   .list()
-  .then((items) => console.info(`[catálogo] ${items.length} produtos com preço (acordos) carregados`))
+  .then((items) => {
+    console.info(`[catálogo] ${items.length} produtos com preço (acordos) carregados`);
+    // After the first load, so the first customer is not waiting behind the index requests.
+    if (tagIndex) void tagIndex.refresh();
+  })
   .catch((e: unknown) => console.error("[catálogo] falha ao carregar produtos/acordos:", e instanceof Error ? e.message : e));
 const orders = new OrderService(db, catalog, revgas, cfg);
 // A draft left in 'sending' by a crash would block that phone forever: settle it before serving.

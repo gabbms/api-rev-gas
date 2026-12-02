@@ -113,6 +113,12 @@ export const dealPageSchema = z.object({
   pagination: z.object({ has_next: z.boolean() }).optional(),
 });
 
+/** Only the id: the rest of the customer record (CPF, e-mail, credit) is not needed here. */
+export const customerIdPageSchema = z.object({
+  data: z.array(z.object({ id: z.number() })),
+  pagination: z.object({ has_next: z.boolean() }).optional(),
+});
+
 export const productPageSchema = z.object({
   data: z.array(productSchema),
   pagination: z.object({ has_next: z.boolean() }).optional(),
@@ -168,6 +174,10 @@ export interface RevgasClient {
   listDeals(establishmentId: number): Promise<RevgasDeal[]>;
   /** Deals of one customer (CUSTOMER) or one customer category (TAG), every page. */
   listDealsBy(establishmentId: number, filter: DealFilter): Promise<RevgasDeal[]>;
+  /** Categories (tag_id) that have a deal in the establishment, without repeats. */
+  listTagIds(establishmentId: number): Promise<number[]>;
+  /** Ids of the customers in a category (the customer record itself does not say its category). */
+  listCustomerIdsByTag(tagId: number): Promise<number[]>;
   createSale(payload: SalePayload): Promise<RevgasSale>;
   getSale(id: number): Promise<RevgasSale>;
 }

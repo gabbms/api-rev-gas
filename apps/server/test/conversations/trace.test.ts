@@ -87,6 +87,13 @@ describe("buildTrace", () => {
     expect(items).toEqual([expect.objectContaining({ kind: "tool", name: "buscar_cliente", summary: "cliente do cadastro RevGás: Maria" })]);
   });
 
+  it("shows where a special price came from in the montar_pedido line", async () => {
+    await turn("assistant", [use("m", "montar_pedido")], t(1));
+    await turn("user", [result("m", "Resumo gerado (total R$ 95,00; preço do cliente); o sistema vai enviá-lo ao cliente. Não repita preços.")], t(2));
+    const items = await buildTrace(db, conversationId);
+    expect(items).toEqual([expect.objectContaining({ name: "montar_pedido", summary: "resumo gerado: R$ 95,00 (preço do cliente)" })]);
+  });
+
   it("summarises a new customer and unknown tools briefly", async () => {
     await turn("assistant", [use("a", "buscar_cliente"), use("b", "ferramenta_nova")], t(1));
     await turn("user", [result("a", JSON.stringify({ cliente: "novo", instrucao: "x" })), result("b", "qualquer coisa longa ".repeat(30))], t(2));

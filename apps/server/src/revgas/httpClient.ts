@@ -6,6 +6,7 @@ import { RateLimiter } from "./rateLimiter.js";
 import { SimulatedSales } from "./simulatedSales.js";
 import {
   RevgasError,
+  customerIdPageSchema,
   customerSchema,
   dealPageSchema,
   paymentTypePageSchema,
@@ -78,6 +79,21 @@ export class HttpRevgasClient implements RevgasClient {
   async listDealsBy(establishmentId: number, filter: DealFilter): Promise<RevgasDeal[]> {
     const by = "customerId" in filter ? `customer_id=${filter.customerId}` : `tag_id=${filter.tagId}`;
     return this.dealPages(`establishment_id=${establishmentId}&${by}`);
+  }
+
+  async listTagIds(establishmentId: number): Promise<number[]> {
+    const deals = await this.dealPages(`establishment_id=${establishmentId}&tag_isnull=false`);
+    return [...new Set(deals.map((d) => d.tag_id).filter((id): id is number => typeof id === "number"))];
+  }
+
+  async listCustomerIdsByTag(tagId: number): Promise<number[]> {
+    const ids: number[] = [];
+    for (let page = 1; ; page++) {
+      const body = await this.request("GET", `/customers?tag_id=${tagId}&page=${page}&page_size=100`);
+      const parsed = this.parse(customerIdPageSchema, body);
+      ids.push(...parsed.data.map((c) => c.id));
+      if (!parsed.pagination?.has_next) return ids;
+    }
   }
 
   private async dealPages(query: string): Promise<RevgasDeal[]> {
@@ -205,6 +221,8 @@ export function createRevgasClient(cfg: AppConfig, db: Db, fetchFn: typeof fetch
     listProducts: (id) => http.listProducts(id),
     listDeals: (id) => http.listDeals(id),
     listDealsBy: (id, filter) => http.listDealsBy(id, filter),
+    listTagIds: (id) => http.listTagIds(id),
+    listCustomerIdsByTag: (tagId) => http.listCustomerIdsByTag(tagId),
     createSale: async (payload) => {
       console.info("[revgas] escrita desligada: venda simulada");
       return simulated.create(payload);

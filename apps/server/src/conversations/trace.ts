@@ -47,7 +47,8 @@ function summarize(name: string, input: unknown, content: string, isError: boole
     }
     case "montar_pedido": {
       const total = /total (R\$ [\d.,]+)/.exec(content)?.[1];
-      return total ? `resumo gerado: ${total}` : "resumo gerado";
+      const special = /; (preço d[oa] (?:cliente|categoria))\)/.exec(content)?.[1];
+      return total ? `resumo gerado: ${total}${special ? ` (${special})` : ""}` : "resumo gerado";
     }
     case "confirmar_pedido": {
       const sale = /Venda (\d+) criada/.exec(content)?.[1];

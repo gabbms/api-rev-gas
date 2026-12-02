@@ -24,6 +24,8 @@ export class FakeRevgasClient implements RevgasClient {
    * An error: the next reads throw it.
    */
   paymentTypes: RevgasPaymentType[] | RevgasError | null = null;
+  /** Category of each customer, for GET /customers?tag_id= (a customer may be in several). */
+  customerTags: { customerId: number; tagId: number }[] = [];
   /** Establishment of each listPaymentTypes call. */
   paymentTypeCalls: number[] = [];
   private nextId = 900_000_001;
@@ -53,6 +55,14 @@ export class FakeRevgasClient implements RevgasClient {
 
   async listDealsBy(_establishmentId: number, filter: DealFilter): Promise<RevgasDeal[]> {
     return this.deals.filter((d) => ("customerId" in filter ? d.customer_id === filter.customerId : d.tag_id === filter.tagId));
+  }
+
+  async listTagIds(_establishmentId: number): Promise<number[]> {
+    return [...new Set(this.deals.map((d) => d.tag_id).filter((id): id is number => typeof id === "number"))];
+  }
+
+  async listCustomerIdsByTag(tagId: number): Promise<number[]> {
+    return this.customerTags.filter((c) => c.tagId === tagId).map((c) => c.customerId);
   }
 
   async createSale(payload: SalePayload): Promise<RevgasSale> {
