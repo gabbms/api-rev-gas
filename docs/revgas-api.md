@@ -160,6 +160,26 @@ Nem toda forma de pagamento tem acordo para todo produto (ex.: GLP 13KG não tem
 Regra de prioridade (suposição, **confirmar com a RevGás**): `CUSTOMER` > `TAG` > `PAYMENT_TYPE`.
 Sem acesso a clientes, a v1 só consegue usar `PAYMENT_TYPE`.
 
+**Atualização (2026-12-02, chave nova).** No 2580 há 1255 acordos: 1206 gerais, 37 `TAG` (20 categorias)
+e 12 `CUSTOMER` (10 clientes). Testado com leituras:
+
+- `GET /deals?type=CUSTOMER` não traz `customer_id` nos itens; com `customer_isnull=false` traz
+  `customer_id` e `customer_name`.
+- `GET /deals?customer_id=<id>` devolve **só** os acordos daquele cliente, e `GET /deals?tag_id=<id>` só os
+  daquela categoria. É o que `listDealsBy` usa.
+- O cadastro do cliente (`/customers`, `/customers/{id}`) **não traz a categoria**. Mas
+  `GET /customers?tag_id=<id>` lista os clientes de uma categoria. O projeto usa isso para montar, em segundo
+  plano, um índice cliente → categoria (`catalog/tagIndex.ts`).
+
+### 3.5.1 Formas de pagamento — `GET /payment-types`
+
+Campos: `payment_type_id`, `payment_type`, `payment_type_description`, `status`. **Sem filtro, todas vêm
+`INACTIVE`; com `?establishment_id=2580`, 13 das 14 vêm `ACTIVE`** (só `TRANSFERENCIA_BANCARIA` não).
+Códigos: `MONEY`, `WALLET` (Carteira), `BANKDRAFT` (Cheque), `FETLOCK` (Boleto), `CREDISHOP`, `VALEGAS`,
+`CARTAO_DE_CREDITO`, `CARTAO_OUTRO`, `CREDITO_CLIENTE`, `CARTAO_DE_DEBITO`, `CARTAO_REVGAS`, `PIX`,
+`TRANSFERENCIA_BANCARIA`, `GAS_DO_POVO`. O bot oferece a interseção de `REVGAS_PAYMENT_TYPES` com as
+`ACTIVE`, menos `CREDITO_CLIENTE`.
+
 ### 3.6 Estabelecimento — `GET /establishments/{id}`
 
 2580 "RevGás - Técnico", Teresina/PI. Campos úteis: `accept_order`, `allow_cancel_sale`,
@@ -170,12 +190,13 @@ Sem acesso a clientes, a v1 só consegue usar `PAYMENT_TYPE`.
 Parâmetros: `description` (texto do logradouro), `city`, `state_federation`. Pode servir para
 validar ou normalizar a rua digitada pelo cliente. Formato da resposta não verificado.
 
-### 3.8 Clientes (sem acesso hoje)
+### 3.8 Clientes (liberado com a chave nova de 2026-11-30)
 
 `GET /customers` aceita `phone` (padrão `^(\+?55)?\d{10,11}$`), `cpf_or_cnpj`, `name`, endereço,
 `last_sale_*`, `tag_id`. `POST /customers` aceita `name, phones[], location, number, neighborhood,
 complement, landmark, city, state_federation, postal_code, latitude, longitude, type, tag_id…`.
-Tudo isso retorna **403** com o token atual.
+Com o token antigo, tudo isso retornava **403**. Com a chave nova, `GET /customers` funciona (237 clientes);
+o filtro `tag_id` também.
 
 Alternativa vista na spec: `GET /calls` (BINA) devolve `customers_ids` para um número de telefone,
 mas também retorna 403.

@@ -65,13 +65,13 @@ apertar, C é a mais útil para a apresentação ("quanto custa?").
 - Preflight: linha `REVGAS_PAYMENT_TYPES` com as formas oferecidas; aviso para forma bloqueada, forma `INACTIVE`
   na RevGás e forma sem nenhum acordo no estabelecimento.
 
-- [ ] **Step 1: Testes que falham** — config: padrão, lista customizada, valores normalizados. Catálogo: forma
+- [x] **Step 1: Testes que falham** — config: padrão, lista customizada, valores normalizados. Catálogo: forma
   configurada e `ACTIVE` com acordo é oferecida; `INACTIVE` não; **Review Focus 1:** `CREDITO_CLIENTE` não; `VALEGAS`
   só com o flag; **Review Focus 2:** `/payment-types` com erro usa a lista configurada e os nomes locais; nome vem da
   descrição da RevGás. Preflight: avisos acima.
-- [ ] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS e `tsc` limpo (a troca de `PaymentType` para
+- [x] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS e `tsc` limpo (a troca de `PaymentType` para
   `string` vai apontar todos os lugares a ajustar).
-- [ ] **Step 5:** Commit `feat: load payment types from RevGás and filter them by configuration`.
+- [x] **Step 5:** Commit `feat: load payment types from RevGás and filter them by configuration`.
 
 ---
 
@@ -89,12 +89,12 @@ apertar, C é a mais útil para a apresentação ("quanto custa?").
 - Se `GAS_DO_POVO` estiver no pedido, o resumo gerado pelo código ganha a linha fixa da spec (A.4).
 - A venda (`SalePayload.payments[].payment_type`) leva o código como veio da RevGás.
 
-- [ ] **Step 1: Testes que falham** — **Review Focus 3:** `toolDefinitionsFor` é igual antes e depois de o catálogo
+- [x] **Step 1: Testes que falham** — **Review Focus 3:** `toolDefinitionsFor` é igual antes e depois de o catálogo
   carregar respostas diferentes da RevGás; forma configurada sem acordo para o produto é recusada com o nome certo;
   resumo com `GAS_DO_POVO` tem a linha fixa; resumo e `listar_produtos` usam o nome da RevGás; venda simulada
   grava o código certo.
-- [ ] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS.
-- [ ] **Step 5:** Commit `feat: offer and summarize the configured RevGás payment types`.
+- [x] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS.
+- [x] **Step 5:** Commit `feat: offer and summarize the configured RevGás payment types`.
 
 ---
 
@@ -119,12 +119,12 @@ apertar, C é a mais útil para a apresentação ("quanto custa?").
 - Bastidores: a linha do `montar_pedido` acrescenta "(preço do cliente)" ou "(preço da categoria)" quando algum
   `priceSources` for `CUSTOMER` ou `TAG`.
 
-- [ ] **Step 1: Testes que falham** — cliente numa categoria com acordo `TAG` paga o preço da categoria; cliente
+- [x] **Step 1: Testes que falham** — cliente numa categoria com acordo `TAG` paga o preço da categoria; cliente
   com acordo próprio paga o dele (prioridade sobre a categoria); **Review Focus 4:** cliente em duas categorias paga o
   geral e o log não tem id nem nome; flag desligado não monta o índice nem chama `/customers?tag_id=`; bastidores
   mostram a origem do preço.
-- [ ] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS.
-- [ ] **Step 5:** Commit `feat: apply customer category prices using a tag index`.
+- [x] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS.
+- [x] **Step 5:** Commit `feat: apply customer category prices using a tag index`.
 
 ---
 
@@ -145,11 +145,11 @@ apertar, C é a mais útil para a apresentação ("quanto custa?").
   gravar: `console.warn` sem conteúdo e segue.
 - `demo:reset` apaga `llm_usage` junto com as conversas.
 
-- [ ] **Step 1: Testes que falham** — `usageRows` sem `iterations`; **Review Focus 5:** com `message` + `fallback_message`
+- [x] **Step 1: Testes que falham** — `usageRows` sem `iterations`; **Review Focus 5:** com `message` + `fallback_message`
   gera duas linhas com os modelos certos; `null` vira 0; o agente grava uma linha por chamada (inclusive recusa);
   falha ao gravar não derruba o turno; `demo:reset` limpa a tabela.
-- [ ] **Step 2:** FAIL. **Step 3:** implementar e gerar a migração. **Step 4:** PASS.
-- [ ] **Step 5:** Commit `feat: record Claude token usage per response`.
+- [x] **Step 2:** FAIL. **Step 3:** implementar e gerar a migração. **Step 4:** PASS.
+- [x] **Step 5:** Commit `feat: record Claude token usage per response`.
 
 ---
 
@@ -170,22 +170,31 @@ apertar, C é a mais útil para a apresentação ("quanto custa?").
   aviso "N respostas de um modelo sem preço cadastrado".
 - Bastidores: rodapé "Custo de IA desta conversa: R$ 0,00 (US$ 0,00)".
 
-- [ ] **Step 1: Testes que falham** — custo de uma linha do Opus 5.5 com os quatro contadores; **Review Focus 6:**
+- [x] **Step 1: Testes que falham** — custo de uma linha do Opus 5.5 com os quatro contadores; **Review Focus 6:**
   modelo desconhecido dá `null` e entra em `aiUnpricedResponses`; custo por pedido com e sem vendas; conversão em
   reais com a cotação configurada; config rejeita cotação inválida; rodapé dos bastidores.
-- [ ] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS. `pnpm -r test` e `pnpm -r exec tsc --noEmit` limpos.
-- [ ] **Step 5:** Commit `feat: show estimated AI cost per conversation and per order`.
+- [x] **Step 2:** FAIL. **Step 3:** implementar. **Step 4:** PASS. `pnpm -r test` e `pnpm -r exec tsc --noEmit` limpos.
+- [x] **Step 5:** Commit `feat: show estimated AI cost per conversation and per order`.
 
 ---
 
 ### Task 6: Documentação e teste ponta a ponta (com o usuário)
 
-- [ ] **Step 1:** `README.md` (variáveis novas e o que cada uma faz), `docs/revgas-api.md` (formas de pagamento,
+- [x] **Step 1:** `README.md` (variáveis novas e o que cada uma faz), `docs/revgas-api.md` (formas de pagamento,
   categorias, resultado do teste do filtro `customer_id`), `CLAUDE.md` local (a lista de formas deixou de ser fixa).
 - [ ] **Step 2:** Usuário escolhe `REVGAS_PAYMENT_TYPES` e liga `REVGAS_PRICE_PRIORITY=true` no `.env`.
-- [ ] **Step 3:** `pnpm --filter server preflight`: formas oferecidas, avisos esperados.
+- [x] **Step 3:** `pnpm --filter server preflight`: formas oferecidas, avisos esperados.
 - [ ] **Step 4:** No chat simulado ou pelo WhatsApp: pedir com uma forma nova (ex.: Gás do Povo, se ligado) e ver o
   nome certo no resumo; pedir com uma forma não oferecida e ver a recusa.
-- [ ] **Step 5:** Abrir a aba Métricas depois de algumas conversas: custo total, por conversa e por pedido, em reais.
-- [ ] **Step 6:** Anotar no plano o que foi visto (custo médio real por pedido, para a resposta "quanto custa?" da
+- [x] **Step 5:** Abrir a aba Métricas depois de algumas conversas: custo total, por conversa e por pedido, em reais.
+- [x] **Step 6:** Anotar no plano o que foi visto (custo médio real por pedido, para a resposta "quanto custa?" da
   apresentação).
+
+**Notas da execução (2026-12-02):**
+- Feito nesta sessão, não no VS Code. Tasks 1 a 5 com teste antes do código, um commit por tarefa; 454 testes passando.
+- `GET /deals?customer_id=` e `?tag_id=` filtram certo (leitura real, só contagens). Registrado em `docs/revgas-api.md`.
+- A RevGás pode devolver a descrição igual ao código (ex.: `MONEY`); nesse caso o nome local é usado. Teste incluído.
+- Preços conferidos na página da Anthropic: iguais à spec; Haiku 5.5 custa 5x acima de 100 mil tokens de prompt (tratado em `pricing.ts`).
+- Uma pergunta ao bot pelo chat simulado ("quanto custa o botijão de 13 kg?"): 8.613 tokens de entrada e 211 de saída,
+  US$ 0,0387 (R$ 0,21 a R$ 5,50). O painel e o rodapé dos bastidores mostraram esses valores.
+- Steps 2 e 4 ficam com o usuário: escolher `REVGAS_PAYMENT_TYPES`, ligar `REVGAS_PRICE_PRIORITY=true` e testar um pedido.
