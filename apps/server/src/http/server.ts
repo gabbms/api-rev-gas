@@ -16,6 +16,7 @@ type Socket = { send(data: string): void; readyState: number; OPEN: number };
 const toSummary = (c: Awaited<ReturnType<ConversationService["list"]>>[number]): ConversationSummary => ({
   ...c,
   lastMessageAt: c.lastMessageAt.toISOString(),
+  handoffAt: c.handoffAt ? c.handoffAt.toISOString() : null,
 });
 
 /** Fan-out to every connected page (the simulated chat shows customer and attendant views). */

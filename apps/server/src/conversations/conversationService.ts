@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, max, sql } from "drizzle-orm";
 import { appendContextTurn, runAgentTurn, type AgentDeps, type ToolContext } from "../agent/agent.js";
-import { conversations, handoffs, messages } from "../db/schema.js";
+import { conversations, customerProfiles, handoffs, messages } from "../db/schema.js";
 import { normalizePhone } from "../revgas/phone.js";
 
 export type Outgoing = {
@@ -64,6 +64,13 @@ export type ConversationSummary = {
   channel: Channel;
   handoffReason: string | null;
   lastMessageAt: Date;
+  /** Since when the conversation waits for an attendant (null with the bot). */
+  handoffAt: Date | null;
+  /** For the inbox row: the last message and who wrote it. */
+  lastMessageText: string | null;
+  lastMessageAuthor: string | null;
+  /** The name kept in the local profile (after a sale), if any. */
+  customerName: string | null;
 };
 
 /**
@@ -161,10 +168,15 @@ export class ConversationService {
         channel: conversations.channel,
         handoffReason: conversations.handoffReason,
         lastMessageAt: sql<Date>`coalesce(${last}, ${conversations.createdAt})`.mapWith((v) => new Date(v)),
+        handoffAt: conversations.handoffAt,
+        lastMessageText: sql<string | null>`(select m.text from messages m where m.conversation_id = ${conversations.id} order by m.created_at desc, m.id desc limit 1)`,
+        lastMessageAuthor: sql<string | null>`(select m.author from messages m where m.conversation_id = ${conversations.id} order by m.created_at desc, m.id desc limit 1)`,
+        customerName: customerProfiles.name,
       })
       .from(conversations)
       .leftJoin(messages, eq(messages.conversationId, conversations.id))
-      .groupBy(conversations.id)
+      .leftJoin(customerProfiles, eq(customerProfiles.phone, conversations.phone))
+      .groupBy(conversations.id, customerProfiles.name)
       .orderBy(desc(sql`coalesce(${last}, ${conversations.createdAt})`));
     return rows;
   }

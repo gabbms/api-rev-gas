@@ -67,7 +67,13 @@ export function useServerMessages(handler: Listener) {
 
 export function useOnline() {
   const [online, setOnline] = useState(connection.online);
-  useEffect(() => connection.onStatus(setOnline), []);
+  useEffect(() => {
+    const off = connection.onStatus(setOnline);
+    // The socket may have opened between the first render and this effect: read it again,
+    // or the "Sem conexão" notice stays up while messages flow.
+    setOnline(connection.online);
+    return off;
+  }, []);
   return online;
 }
 

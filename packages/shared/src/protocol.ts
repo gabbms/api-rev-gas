@@ -18,6 +18,10 @@ export const conversationSummarySchema = z.object({
   channel: z.enum(["simulated", "whatsapp"]),
   handoffReason: z.string().nullable(),
   lastMessageAt: z.string(),
+  handoffAt: z.string().nullable(),
+  lastMessageText: z.string().nullable(),
+  lastMessageAuthor: z.string().nullable(),
+  customerName: z.string().nullable(),
 });
 export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
 

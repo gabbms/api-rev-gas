@@ -19,7 +19,7 @@ import {
 } from "../../src/conversations/conversationService.js";
 import type { Db } from "../../src/db/client.js";
 import { asc } from "drizzle-orm";
-import { conversations, handoffs, llmTurns, messages, orderDrafts } from "../../src/db/schema.js";
+import { conversations, customerProfiles, handoffs, llmTurns, messages, orderDrafts } from "../../src/db/schema.js";
 import { OrderService } from "../../src/orders/orderService.js";
 import { FakeRevgasClient } from "../../src/revgas/fakeClient.js";
 import { resetTables, setupTestDb } from "../helpers/testDb.js";
@@ -139,12 +139,23 @@ describe("ConversationService", () => {
       expect.objectContaining({ id: conv!.id, phone: "86999998888", mode: "human", handoffReason: "Cliente pediu humano" }),
     ]);
     expect(list[0]!.lastMessageAt).toBeInstanceOf(Date);
+    // For the inbox row: what was said last, by whom, and since when the customer waits.
+    expect(list[0]).toMatchObject({ lastMessageText: HANDOFF_TEXT, lastMessageAuthor: "bot", customerName: null });
+    expect(list[0]!.handoffAt).toBeInstanceOf(Date);
 
     await svc.attendantReply(conv!.id, "Oi, aqui é a Ana.");
     expect(sent.at(-1)).toMatchObject({ author: "attendant", text: "Oi, aqui é a Ana.", phone: "86999998888" });
 
     await svc.returnToBot(conv!.id);
     expect(await conversationByPhone("86999998888")).toMatchObject({ mode: "bot", handoffReason: null });
+  });
+
+  it("names the customer in the list when the local profile has a name", async () => {
+    const svc = service(replying("Olá!"));
+    await db.insert(customerProfiles).values({ phone: "86999998888", name: "Joana" });
+    await svc.handleCustomerMessage("86999998888", "oi");
+    const [row] = await svc.list();
+    expect(row).toMatchObject({ customerName: "Joana", lastMessageText: "Olá!", lastMessageAuthor: "bot", handoffAt: null });
   });
 
   it("hands off with 'Erro interno' when the agent throws", async () => {

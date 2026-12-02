@@ -56,86 +56,131 @@ export function MetricsPane({ version }: { version: number }) {
     };
   }, [from, to, version]);
 
-  const simulated = data?.simulated ? <span className="badge simulated">simulado</span> : null;
+  const simulated = data?.simulated ? <span className="pill neutral">simuladas</span> : null;
+  const percent = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+  const finding = !data
+    ? ""
+    : data.conversations === 0
+      ? "Nenhuma conversa no período."
+      : `O bot resolveu sozinho ${data.botResolved} de ${data.conversations} conversa${data.conversations === 1 ? "" : "s"}` +
+        (data.ai.perOrderBrl !== null ? ` · IA a ${reais(data.ai.perOrderBrl)} por pedido` : "");
 
   return (
-    <section className="metrics" aria-label="Métricas">
-      <header className="metrics-head">
-        <label>
-          De <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
-        </label>
-        <label>
-          até <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
-        </label>
-        <span className="muted">Atualiza sozinho a cada mudança.</span>
-      </header>
-      {problem && <p className="field-error">{problem}</p>}
-      {!data ? (
-        <p className="empty">Carregando…</p>
-      ) : (
-        <div className="cards">
-          <article className="card">
-            <h3>Conversas atendidas</h3>
-            <p className="big">{data.conversations}</p>
-          </article>
-          <article className="card">
-            <h3>Resolvidas só pelo bot</h3>
-            <p className="big">{data.botResolved}</p>
-            <p className="muted">Taxa de automação: {data.automationRate.toLocaleString("pt-BR")}%</p>
-          </article>
-          <article className="card">
-            <h3>Vendas {simulated}</h3>
-            <p className="big">{data.sales.count}</p>
-            <p className="muted">Total {money(data.sales.totalCents)}</p>
-          </article>
-          <article className="card">
-            <h3>Ticket médio {simulated}</h3>
-            <p className="big">{money(data.sales.averageTicketCents)}</p>
-          </article>
-          <article className="card">
-            <h3>Passagens para humano</h3>
-            <p className="big">{data.handoffs.total}</p>
-            {data.handoffs.byReason.length > 0 && (
-              <ul className="reasons">
-                {data.handoffs.byReason.map((r) => (
-                  <li key={r.reason}>
-                    <span>{r.reason}</span>
-                    <strong>{r.count}</strong>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </article>
-          <article className="card">
-            <h3>Tempo médio de resposta do bot</h3>
-            <p className="big">{duration(data.avgBotResponseMs)}</p>
-          </article>
-          <article className="card">
-            <h3>Do "oi" ao pedido registrado</h3>
-            <p className="big">{duration(data.avgTimeToOrderMs)}</p>
-          </article>
-          <article className="card">
-            <h3>Custo da IA</h3>
-            <p className="big">{reais(data.ai.costBrl)}</p>
-            <p className="muted">
-              {dollars(data.ai.costUsd)} · {data.ai.tokens.input.toLocaleString("pt-BR")} tokens de entrada,{" "}
-              {data.ai.tokens.output.toLocaleString("pt-BR")} de saída
-            </p>
-          </article>
-          <article className="card">
-            <h3>Custo da IA por conversa</h3>
-            <p className="big">{reais(data.ai.perConversationBrl)}</p>
-          </article>
-          <article className="card">
-            <h3>Custo da IA por pedido {simulated}</h3>
-            <p className="big">{reais(data.ai.perOrderBrl)}</p>
-            <p className="muted">Custo de todas as conversas do período ÷ pedidos registrados</p>
-          </article>
-          <p className="muted ai-note">
-            Custos da IA estimados pela tabela de preços da Anthropic; cotação configurada: {reais(data.ai.usdBrl)} por dólar.
-            {data.ai.unpricedResponses > 0 && ` ${data.ai.unpricedResponses} resposta(s) de um modelo sem preço cadastrado ficaram de fora.`}
-          </p>
+    <section className="metrics" aria-labelledby="metrics-title">
+      <header className="title-row">
+        <div>
+          <h1 id="metrics-title">Métricas</h1>
+          <p className="finding">{finding || " "}</p>
         </div>
+        <div className="range" role="group" aria-label="Período">
+          <label>
+            <span>De</span>
+            <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+          </label>
+          <label>
+            <span>até</span>
+            <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+          </label>
+        </div>
+      </header>
+      {problem && (
+        <p className="block-error" role="alert">
+          {problem}
+        </p>
+      )}
+      {!data ? (
+        <div className="panel loading" aria-busy="true">
+          Carregando as métricas do período…
+        </div>
+      ) : (
+        <>
+          <div className="kpis panel">
+            <div className="kpi lead">
+              <span className="kpi-label">Resolvidas só pelo bot</span>
+              <span className="kpi-value num">{data.botResolved}</span>
+              <span className="kpi-note">
+                {data.conversations === 0 ? "—" : `${percent(data.automationRate)} das conversas, sem atendente`}
+              </span>
+            </div>
+            <div className="kpi">
+              <span className="kpi-label">Conversas atendidas</span>
+              <span className="kpi-value num">{data.conversations}</span>
+            </div>
+            <div className="kpi">
+              <span className="kpi-label">Vendas {simulated}</span>
+              <span className="kpi-value num">{data.sales.count}</span>
+              <span className="kpi-note num">Total {money(data.sales.totalCents)}</span>
+            </div>
+            <div className="kpi">
+              <span className="kpi-label">Ticket médio {simulated}</span>
+              <span className="kpi-value num">{data.sales.count ? money(data.sales.averageTicketCents) : "—"}</span>
+            </div>
+          </div>
+
+          <div className="metric-grid">
+            <article className="panel">
+              <header className="panel-head">
+                <h2>Passagens para atendente</h2>
+                <span className="num">{data.handoffs.total}</span>
+              </header>
+              {data.handoffs.byReason.length === 0 ? (
+                <p className="panel-empty">Nenhuma conversa foi para um atendente no período.</p>
+              ) : (
+                <ul className="kv">
+                  {data.handoffs.byReason.map((r) => (
+                    <li key={r.reason}>
+                      <span>{r.reason}</span>
+                      <span className="num">{r.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <h3 className="panel-sub">Tempos</h3>
+              <ul className="kv">
+                <li>
+                  <span>Resposta média do bot</span>
+                  <span className="num">{duration(data.avgBotResponseMs)}</span>
+                </li>
+                <li>
+                  <span>Do primeiro “oi” ao pedido registrado</span>
+                  <span className="num">{duration(data.avgTimeToOrderMs)}</span>
+                </li>
+              </ul>
+            </article>
+
+            <article className="panel">
+              <header className="panel-head">
+                <h2>Custo da IA</h2>
+                <span className="num">{reais(data.ai.costBrl)}</span>
+              </header>
+              <ul className="kv">
+                <li>
+                  <span>Por conversa</span>
+                  <span className="num">{reais(data.ai.perConversationBrl)}</span>
+                </li>
+                <li>
+                  <span>Por pedido {simulated}</span>
+                  <span className="num">{reais(data.ai.perOrderBrl)}</span>
+                </li>
+                <li>
+                  <span>Em dólar</span>
+                  <span className="num">{dollars(data.ai.costUsd)}</span>
+                </li>
+                <li>
+                  <span>Tokens de entrada · saída</span>
+                  <span className="num">
+                    {data.ai.tokens.input.toLocaleString("pt-BR")} · {data.ai.tokens.output.toLocaleString("pt-BR")}
+                  </span>
+                </li>
+              </ul>
+              <p className="panel-note">
+                Estimado pela tabela de preços da Anthropic, a {reais(data.ai.usdBrl)} por dólar. O custo por pedido divide o
+                custo de todas as conversas pelos pedidos registrados.
+                {data.ai.unpricedResponses > 0 && ` ${data.ai.unpricedResponses} resposta(s) de um modelo sem preço cadastrado ficaram de fora.`}
+              </p>
+            </article>
+          </div>
+        </>
       )}
     </section>
   );

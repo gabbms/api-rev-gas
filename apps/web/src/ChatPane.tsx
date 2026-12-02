@@ -67,11 +67,11 @@ export function ChatPane({ conversations }: { conversations: ConversationSummary
   }
 
   return (
-    <section className="phone" aria-label="Cliente (WhatsApp simulado)">
+    <section className="phone" aria-labelledby="phone-title">
       <header className="phone-head">
-        <h2>Cliente (WhatsApp simulado)</h2>
+        <h2 id="phone-title">Cliente simulado</h2>
         <label className="phone-field">
-          <span>Mensagem enviada do número</span>
+          <span>Telefone do cliente</span>
           <input
             value={phoneInput}
             onChange={(e) => {
@@ -97,7 +97,7 @@ export function ChatPane({ conversations }: { conversations: ConversationSummary
             <time>{time(l.createdAt)}</time>
           </div>
         ))}
-        {waiting && <div className="bubble theirs typing" aria-label="Bot digitando">digitando…</div>}
+        {waiting && <div className="bubble theirs typing" aria-label="Bot digitando">Bot digitando…</div>}
       </div>
 
       {problem && <p className="field-error">{problem}</p>}
@@ -109,7 +109,7 @@ export function ChatPane({ conversations }: { conversations: ConversationSummary
           disabled={!phone || isWhatsApp}
           aria-label="Mensagem do cliente"
         />
-        <button type="submit" disabled={!phone || isWhatsApp || !draft.trim()}>
+        <button type="submit" className="btn primary" disabled={!phone || isWhatsApp || !draft.trim()}>
           Enviar
         </button>
       </form>
