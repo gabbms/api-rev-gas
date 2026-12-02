@@ -22,7 +22,7 @@ const revgas = createRevgasClient(cfg, db);
 // C2: prices come from RevGás deals (/deals), cached; warmed up now so the first customer doesn't wait.
 const catalog = new Catalog(revgas, cfg.revgasEstablishmentId, {
   productIds: cfg.revgasProductIds,
-  acceptedPayments: acceptedPaymentTypes(cfg.revgasValegasEnabled),
+  acceptedPayments: acceptedPaymentTypes(cfg.revgasPaymentTypes, cfg.revgasValegasEnabled),
 });
 void catalog
   .list()

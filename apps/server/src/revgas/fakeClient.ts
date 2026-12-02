@@ -5,6 +5,7 @@ import {
   type RevgasCustomer,
   type DealFilter,
   type RevgasDeal,
+  type RevgasPaymentType,
   type RevgasProduct,
   type RevgasSale,
   type SalePayload,
@@ -18,6 +19,13 @@ export class FakeRevgasClient implements RevgasClient {
   deals: RevgasDeal[] = [];
   sales: (SalePayload & { id: number })[] = [];
   failNextCreateWith?: RevgasError;
+  /**
+   * GET /payment-types. null (default): every payment type that has a deal, all ACTIVE.
+   * An error: the next reads throw it.
+   */
+  paymentTypes: RevgasPaymentType[] | RevgasError | null = null;
+  /** Establishment of each listPaymentTypes call. */
+  paymentTypeCalls: number[] = [];
   private nextId = 900_000_001;
 
   async findCustomersByPhone(phone: string): Promise<RevgasCustomer[]> {
@@ -26,6 +34,13 @@ export class FakeRevgasClient implements RevgasClient {
     return this.customers
       .filter((c) => c.phone !== undefined && normalizePhone(c.phone) === wanted)
       .map(({ phone: _phone, ...c }) => c);
+  }
+
+  async listPaymentTypes(establishmentId: number): Promise<RevgasPaymentType[]> {
+    this.paymentTypeCalls.push(establishmentId);
+    if (this.paymentTypes instanceof RevgasError) throw this.paymentTypes;
+    if (this.paymentTypes) return this.paymentTypes;
+    return [...new Set(this.deals.map((d) => d.payment_type))].map((code) => ({ code, description: code, active: true }));
   }
 
   async listProducts(establishmentId: number): Promise<RevgasProduct[]> {

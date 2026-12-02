@@ -245,6 +245,25 @@ describe("price priority reads", () => {
     expect(f.calls[2]!.url).toBe("https://api.revgas.com/v1/deals?establishment_id=2580&tag_id=5&page=1&page_size=100");
   });
 
+  it("reads the payment types of the establishment, every page", async () => {
+    const f = fakeFetch(
+      json(200, {
+        data: [{ payment_type_id: 15, payment_type: "PIX", payment_type_description: "PIX", status: "ACTIVE" }],
+        pagination: { has_next: true },
+      }),
+      json(200, {
+        data: [{ payment_type_id: 16, payment_type: "TRANSFERENCIA_BANCARIA", payment_type_description: "Transferência Bancária", status: "INACTIVE" }],
+        pagination: { has_next: false },
+      }),
+    );
+    expect(await client(f.fn).listPaymentTypes(2580)).toEqual([
+      { code: "PIX", description: "PIX", active: true },
+      { code: "TRANSFERENCIA_BANCARIA", description: "Transferência Bancária", active: false },
+    ]);
+    expect(f.calls[0]!.url).toBe("https://api.revgas.com/v1/payment-types?establishment_id=2580&page=1&page_size=100");
+    expect(f.calls[1]!.url).toContain("page=2");
+  });
+
   it("reads the customer's category (tag_id)", async () => {
     const f = fakeFetch(json(200, { data: [{ id: 7, name: "Maria", tag_id: 5 }] }));
     expect((await client(f.fn).findCustomersByPhone("86999998888"))[0]?.tag_id).toBe(5);

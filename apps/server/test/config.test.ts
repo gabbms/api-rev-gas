@@ -8,6 +8,21 @@ const required = {
 };
 
 describe("loadConfig", () => {
+  describe("REVGAS_PAYMENT_TYPES", () => {
+    it("defaults to the four payment types the bot has always offered, sorted", () => {
+      expect(loadConfig(required).revgasPaymentTypes).toEqual(["CARTAO_DE_CREDITO", "CARTAO_DE_DEBITO", "MONEY", "PIX"]);
+    });
+
+    it("normalizes a custom list (case, spaces, repeats) and sorts it", () => {
+      expect(loadConfig({ ...required, REVGAS_PAYMENT_TYPES: " pix, gas_do_povo ,PIX" }).revgasPaymentTypes).toEqual(["GAS_DO_POVO", "PIX"]);
+    });
+
+    it("rejects anything that is not a payment code", () => {
+      expect(() => loadConfig({ ...required, REVGAS_PAYMENT_TYPES: "PIX;MONEY" })).toThrow(/REVGAS_PAYMENT_TYPES/);
+      expect(() => loadConfig({ ...required, REVGAS_PAYMENT_TYPES: " , " })).toThrow(/REVGAS_PAYMENT_TYPES/);
+    });
+  });
+
   it("throws an error naming REVGAS_API_KEY when it is missing", () => {
     expect(() => loadConfig({})).toThrow(/REVGAS_API_KEY/);
   });

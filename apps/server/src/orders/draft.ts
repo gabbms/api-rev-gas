@@ -1,5 +1,5 @@
 import type { PriceSource, SellableProduct } from "../catalog/catalog.js";
-import type { PaymentType, SalePayload } from "../revgas/types.js";
+import { LOCAL_PAYMENT_LABELS, localPaymentLabel, type PaymentType, type SalePayload } from "../revgas/types.js";
 
 export type DraftAddress = {
   location: string;
@@ -40,17 +40,12 @@ export type DraftData = DraftInput & { lines: DraftLine[]; totalCents: number; c
 
 export type DraftResult = { ok: true; data: DraftData; summaryText: string } | { ok: false; errors: string[] };
 
-export const PAYMENT_LABELS: Record<PaymentType, string> = {
-  PIX: "Pix",
-  MONEY: "Dinheiro",
-  CARTAO_DE_CREDITO: "Cartão de crédito",
-  CARTAO_DE_DEBITO: "Cartão de débito",
-  VALEGAS: "Vale Gás",
-};
+/** Local names; the catalog's RevGás names take precedence where it is available. */
+export const PAYMENT_LABELS = LOCAL_PAYMENT_LABELS;
 
 /** Payment label for the customer; a Vale Gás coupon shows only its last 4 characters. */
 function paymentLabel(p: { type: PaymentType; couponCode?: string }): string {
-  return p.couponCode ? `${PAYMENT_LABELS[p.type]} (cupom final ${p.couponCode.slice(-4)})` : PAYMENT_LABELS[p.type];
+  return p.couponCode ? `${localPaymentLabel(p.type)} (cupom final ${p.couponCode.slice(-4)})` : localPaymentLabel(p.type);
 }
 
 const ADDRESS_FIELDS: [keyof DraftAddress, string][] = [
@@ -134,7 +129,7 @@ export function buildDraft(
     if (paymentTypes.length === 0) continue; // reported by fillPayments
     const unavailable = paymentTypes.filter((t) => product.pricesCents[t] === undefined);
     if (unavailable.length > 0) {
-      errors.push(`${product.description} não pode ser pago com ${unavailable.map((t) => PAYMENT_LABELS[t]).join(", ")}`);
+      errors.push(`${product.description} não pode ser pago com ${unavailable.map((t) => localPaymentLabel(t)).join(", ")}`);
       continue;
     }
     const prices = new Set(paymentTypes.map((t) => product.pricesCents[t]!));

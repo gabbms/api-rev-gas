@@ -8,6 +8,7 @@ import {
   RevgasError,
   customerSchema,
   dealPageSchema,
+  paymentTypePageSchema,
   productPageSchema,
   saleSchema,
   type RevgasClient,
@@ -15,6 +16,7 @@ import {
   type DealFilter,
   type RevgasDeal,
   type RevgasErrorKind,
+  type RevgasPaymentType,
   type RevgasProduct,
   type RevgasSale,
   type SalePayload,
@@ -42,6 +44,18 @@ export class HttpRevgasClient implements RevgasClient {
     const body = await this.request("GET", `/customers?phone=${normalized}`);
     const parsed = this.parse(customerListSchema, body);
     return Array.isArray(parsed) ? parsed : parsed.data;
+  }
+
+  async listPaymentTypes(establishmentId: number): Promise<RevgasPaymentType[]> {
+    const all: RevgasPaymentType[] = [];
+    for (let page = 1; ; page++) {
+      const body = await this.request("GET", `/payment-types?establishment_id=${establishmentId}&page=${page}&page_size=100`);
+      const parsed = this.parse(paymentTypePageSchema, body);
+      for (const t of parsed.data) {
+        all.push({ code: t.payment_type, description: t.payment_type_description ?? t.payment_type, active: t.status === "ACTIVE" });
+      }
+      if (!parsed.pagination?.has_next) return all;
+    }
   }
 
   async listProducts(establishmentId: number): Promise<RevgasProduct[]> {
@@ -187,6 +201,7 @@ export function createRevgasClient(cfg: AppConfig, db: Db, fetchFn: typeof fetch
   const simulated = new SimulatedSales(db);
   return {
     findCustomersByPhone: (phone) => http.findCustomersByPhone(phone),
+    listPaymentTypes: (id) => http.listPaymentTypes(id),
     listProducts: (id) => http.listProducts(id),
     listDeals: (id) => http.listDeals(id),
     listDealsBy: (id, filter) => http.listDealsBy(id, filter),

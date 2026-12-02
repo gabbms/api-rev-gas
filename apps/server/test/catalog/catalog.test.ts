@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Catalog, referencePriceCents } from "../../src/catalog/catalog.js";
 import { FakeRevgasClient } from "../../src/revgas/fakeClient.js";
-import { PAYMENT_TYPES, acceptedPaymentTypes, type RevgasDeal } from "../../src/revgas/types.js";
+import { DEFAULT_PAYMENT_TYPES, RevgasError, acceptedPaymentTypes, type RevgasDeal } from "../../src/revgas/types.js";
 
 let fake: FakeRevgasClient;
 let t: number;
@@ -165,7 +165,7 @@ describe("referencePriceCents", () => {
 
 describe("Vale Gás (until RevGás says how to send the coupon code)", () => {
   it("is not an accepted payment type", () => {
-    expect(PAYMENT_TYPES).not.toContain("VALEGAS");
+    expect(acceptedPaymentTypes(DEFAULT_PAYMENT_TYPES, false)).not.toContain("VALEGAS");
   });
 
   it("is ignored in deals", async () => {
@@ -178,7 +178,7 @@ describe("Vale Gás (until RevGás says how to send the coupon code)", () => {
 describe("Catalog — Vale Gás enabled", () => {
   it("accepts VALEGAS deals when VALEGAS is in the accepted payment types", async () => {
     fake.deals.push(deal(23741, "VALEGAS", 10));
-    const catalog = new Catalog(fake, 2580, { ttlMs: 1000, now, acceptedPayments: acceptedPaymentTypes(true) });
+    const catalog = new Catalog(fake, 2580, { ttlMs: 1000, now, acceptedPayments: acceptedPaymentTypes(DEFAULT_PAYMENT_TYPES, true) });
     expect((await catalog.get(23741))?.pricesCents).toEqual({ PIX: 1000, VALEGAS: 1000 });
   });
 });
@@ -246,5 +246,67 @@ describe("Catalog — price priority (CUSTOMER > TAG > PAYMENT_TYPE)", () => {
     expect((await catalog.get(23740, maria))?.priceSources?.PIX).toBe("PAYMENT_TYPE");
     expect(error).toHaveBeenCalled();
     error.mockRestore();
+  });
+});
+
+describe("acceptedPaymentTypes", () => {
+  it("drops CREDITO_CLIENTE (needs a credit check) and VALEGAS without its flag, and sorts", () => {
+    expect(acceptedPaymentTypes(["PIX", "CREDITO_CLIENTE", "VALEGAS", "GAS_DO_POVO"], false)).toEqual(["GAS_DO_POVO", "PIX"]);
+    expect(acceptedPaymentTypes(["PIX"], true)).toEqual(["PIX", "VALEGAS"]);
+  });
+});
+
+describe("Catalog — payment types from RevGás", () => {
+  const types = (...list: [string, string, boolean][]) =>
+    list.map(([code, description, active]) => ({ code, description, active }));
+  const accepted = ["CARTAO_DE_CREDITO", "GAS_DO_POVO", "MONEY", "PIX"];
+
+  beforeEach(() => {
+    fake.deals.push(deal(23740, "GAS_DO_POVO", 145));
+    fake.paymentTypes = types(
+      ["PIX", "PIX", true],
+      ["MONEY", "Dinheiro", false],
+      ["CARTAO_DE_CREDITO", "Cartão de Crédito", true],
+      ["GAS_DO_POVO", "Gás do Povo", true],
+    );
+  });
+
+  it("offers a configured type only when RevGás has it ACTIVE in the establishment", async () => {
+    const catalog = new Catalog(fake, 2580, { ttlMs: 1000, now, acceptedPayments: accepted });
+    expect((await catalog.get(23740))?.pricesCents).toEqual({ PIX: 15000, CARTAO_DE_CREDITO: 15500, GAS_DO_POVO: 14500 });
+    expect(fake.paymentTypeCalls).toEqual([2580]);
+  });
+
+  it("Review Focus 2: when /payment-types fails on the first load, uses the configured list as is", async () => {
+    fake.paymentTypes = new RevgasError("server", "fora do ar", 500);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const catalog = new Catalog(fake, 2580, { ttlMs: 1000, now, acceptedPayments: accepted });
+    expect((await catalog.get(23740))?.pricesCents).toEqual({ PIX: 15000, MONEY: 15000, CARTAO_DE_CREDITO: 15500, GAS_DO_POVO: 14500 });
+    expect(catalog.paymentLabel("MONEY")).toBe("Dinheiro");
+    error.mockRestore();
+  });
+
+  it("keeps the last good list when a later /payment-types read fails", async () => {
+    const catalog = new Catalog(fake, 2580, { ttlMs: 1000, now, acceptedPayments: accepted });
+    await catalog.list();
+    fake.paymentTypes = new RevgasError("server", "fora do ar", 500);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    t = 2000;
+    await catalog.list(); // stale: reload runs in the background
+    await vi.waitFor(() => expect(fake.paymentTypeCalls).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 0));
+    expect((await catalog.get(23740))?.pricesCents.MONEY).toBeUndefined();
+    expect(catalog.paymentLabel("GAS_DO_POVO")).toBe("Gás do Povo");
+    error.mockRestore();
+  });
+
+  it("names each payment type with the RevGás description, Pix spelled as usual", async () => {
+    const catalog = new Catalog(fake, 2580, { ttlMs: 1000, now, acceptedPayments: accepted });
+    expect(catalog.paymentLabel("PIX")).toBe("Pix"); // before any load: local names
+    await catalog.list();
+    expect(catalog.paymentLabel("GAS_DO_POVO")).toBe("Gás do Povo");
+    expect(catalog.paymentLabel("CARTAO_DE_CREDITO")).toBe("Cartão de Crédito");
+    expect(catalog.paymentLabel("PIX")).toBe("Pix");
+    expect(catalog.paymentLabel("NAO_EXISTE")).toBe("NAO_EXISTE");
   });
 });

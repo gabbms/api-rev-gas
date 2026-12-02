@@ -6,13 +6,14 @@ import type { AppConfig } from "../config.js";
 import { getProfile, hasAddress, pricingCustomer, setRevgasCustomerId } from "../customers/customerProfiles.js";
 import type { Db } from "../db/client.js";
 import { conversations } from "../db/schema.js";
-import { PAYMENT_LABELS, formatCents } from "../orders/draft.js";
+import { formatCents } from "../orders/draft.js";
 import type { OrderService } from "../orders/orderService.js";
 import { ninthDigitVariants } from "../revgas/phone.js";
 import {
-  ALL_PAYMENT_TYPES,
   RevgasError,
+  DEFAULT_PAYMENT_TYPES,
   acceptedPaymentTypes,
+  localPaymentLabel,
   type PaymentType,
   type RevgasClient,
   type RevgasCustomer,
@@ -55,8 +56,8 @@ const addressSchema = {
 } as const;
 
 /** Tool list for this configuration. Must stay identical across a conversation (thinking is bound to it). */
-export function toolDefinitionsFor(cfg: Pick<AppConfig, "revgasValegasEnabled">): Anthropic.Beta.BetaTool[] {
-  const accepted = acceptedPaymentTypes(cfg.revgasValegasEnabled);
+export function toolDefinitionsFor(cfg: Pick<AppConfig, "revgasValegasEnabled" | "revgasPaymentTypes">): Anthropic.Beta.BetaTool[] {
+  const accepted = acceptedPaymentTypes(cfg.revgasPaymentTypes, cfg.revgasValegasEnabled);
   return [
   {
     name: "buscar_cliente",
@@ -151,15 +152,16 @@ export function toolDefinitionsFor(cfg: Pick<AppConfig, "revgasValegasEnabled">)
 }
 
 /** The default tool list (Vale Gás off). */
-export const toolDefinitions = toolDefinitionsFor({ revgasValegasEnabled: false });
+export const toolDefinitions = toolDefinitionsFor({ revgasValegasEnabled: false, revgasPaymentTypes: [...DEFAULT_PAYMENT_TYPES] });
 
 const emptyInput = z.object({}).strict();
 
 const EMPTY_CYLINDERS_HELP =
   "informe emptyCylinders com o número de botijões vazios para trocar (0 se o cliente não tem nenhum ou se o pedido não tem gás)";
 
-function montarPedidoInputFor(valegasEnabled: boolean) {
-  const accepted = acceptedPaymentTypes(valegasEnabled) as [PaymentType, ...PaymentType[]];
+function montarPedidoInputFor(cfg: Pick<AppConfig, "revgasValegasEnabled" | "revgasPaymentTypes">) {
+  const valegasEnabled = cfg.revgasValegasEnabled;
+  const accepted = acceptedPaymentTypes(cfg.revgasPaymentTypes, valegasEnabled) as [PaymentType, ...PaymentType[]];
   const payment = valegasEnabled
     ? z.object({ type: z.enum(accepted), amountCents: z.number().int().optional(), couponCode: z.string().optional() }).strict()
     : z.object({ type: z.enum(accepted), amountCents: z.number().int().optional() }).strict();
@@ -209,7 +211,7 @@ const reais = (value: number) => `R$ ${value.toFixed(2).replace(".", ",")}`;
 
 function pricesByPayment(prices: PriceTable): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const t of ALL_PAYMENT_TYPES) if (prices[t] !== undefined) out[PAYMENT_LABELS[t as PaymentType]] = formatCents(prices[t]!);
+  for (const [t, cents] of Object.entries(prices)) if (cents !== undefined) out[localPaymentLabel(t)] = formatCents(cents);
   return out;
 }
 
@@ -226,7 +228,7 @@ export async function runTool(name: string, input: unknown, ctx: ToolContext, de
       return listarProdutos(ctx, deps);
     }
     case "montar_pedido": {
-      const parsed = montarPedidoInputFor(deps.cfg.revgasValegasEnabled).safeParse(input);
+      const parsed = montarPedidoInputFor(deps.cfg).safeParse(input);
       if (!parsed.success) return invalid(parsed.error);
       const result = await deps.orders.upsertDraft(ctx.conversationId, parsed.data, ctx.customerId);
       if (!result.ok) return fail(`Pedido não pôde ser montado: ${result.errors.join("; ")}`);

@@ -59,7 +59,7 @@ function scriptedAnthropic(...responses: Anthropic.Beta.BetaMessage[]) {
 function deps(anthropic: Pick<Anthropic, "beta">, over: Partial<AgentDeps> = {}): AgentDeps {
   const revgas = over.revgas ?? fake;
   const c = over.cfg ?? cfg;
-  const catalog = new Catalog(revgas, 2580, { acceptedPayments: acceptedPaymentTypes(c.revgasValegasEnabled) });
+  const catalog = new Catalog(revgas, 2580, { acceptedPayments: acceptedPaymentTypes(c.revgasPaymentTypes, c.revgasValegasEnabled) });
   return { anthropic, orders: new OrderService(db, catalog, revgas, c), catalog, revgas, db, cfg: c, ...over };
 }
 

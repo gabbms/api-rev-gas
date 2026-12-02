@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../../src/config.js";
-import { assessConfig, checkAudio, checkWhatsapp, formatReport, probeRoutes } from "../../src/preflight/preflight.js";
+import { assessConfig, assessPayments, checkAudio, checkWhatsapp, formatReport, probeRoutes } from "../../src/preflight/preflight.js";
 import { RateLimiter } from "../../src/revgas/rateLimiter.js";
 
 const KEY = "preflight-secret-key-never-printed";
@@ -209,5 +209,32 @@ describe("checkAudio", () => {
       const text = formatReport(assessConfig(groq(), []), [], rows);
       expect(text).not.toContain(GROQ);
     }
+  });
+});
+
+describe("assessPayments", () => {
+  const revgas = [
+    { code: "PIX", description: "PIX", active: true },
+    { code: "MONEY", description: "Dinheiro", active: true },
+    { code: "TRANSFERENCIA_BANCARIA", description: "Transferência Bancária", active: false },
+    { code: "CREDITO_CLIENTE", description: "Crédito de Cliente", active: true },
+  ];
+
+  it("lists what the bot offers, with no warnings for active configured types", () => {
+    const row = assessPayments(cfg({ REVGAS_PAYMENT_TYPES: "PIX,MONEY" }), revgas);
+    expect(row).toEqual({ name: "REVGAS_PAYMENT_TYPES", value: "MONEY,PIX", warnings: [] });
+  });
+
+  it("Review Focus 1: warns that CREDITO_CLIENTE is never offered, and about inactive or unknown types", () => {
+    const row = assessPayments(cfg({ REVGAS_PAYMENT_TYPES: "PIX,CREDITO_CLIENTE,TRANSFERENCIA_BANCARIA,CHEQUE_DE_OURO" }), revgas);
+    expect(row.value).toBe("PIX");
+    expect(row.warnings.join(" | ")).toMatch(/CREDITO_CLIENTE.*nunca é oferecida/);
+    expect(row.warnings.join(" | ")).toMatch(/TRANSFERENCIA_BANCARIA.*INACTIVE/);
+    expect(row.warnings.join(" | ")).toMatch(/CHEQUE_DE_OURO.*não existe na RevGás/);
+  });
+
+  it("says when the RevGás list could not be read", () => {
+    const row = assessPayments(cfg(), null);
+    expect(row.warnings.join(" | ")).toMatch(/não foi possível ler \/payment-types/);
   });
 });

@@ -1,5 +1,6 @@
 import type { AppConfig } from "../config.js";
 import type { RateLimiter } from "../revgas/rateLimiter.js";
+import { BLOCKED_PAYMENT_TYPES, acceptedPaymentTypes, type RevgasPaymentType } from "../revgas/types.js";
 
 export type Probe = { route: string; status: number | "erro de rede" };
 export type Row = { name: string; value: string; warnings: string[] };
@@ -60,6 +61,31 @@ export function assessConfig(cfg: AppConfig, probes: Probe[]): Row[] {
     warnings: cfg.revgasProductIds ? [] : ["vazio: todos os produtos com acordo são oferecidos, inclusive os de teste do 2580"],
   });
   return rows;
+}
+
+/**
+ * REVGAS_PAYMENT_TYPES against GET /payment-types of the establishment (`types`, or null if it could
+ * not be read): what the bot offers and why a configured type is left out.
+ */
+export function assessPayments(cfg: AppConfig, types: RevgasPaymentType[] | null): Row {
+  const accepted = acceptedPaymentTypes(cfg.revgasPaymentTypes, cfg.revgasValegasEnabled);
+  const warnings: string[] = [];
+  for (const t of cfg.revgasPaymentTypes) {
+    if (BLOCKED_PAYMENT_TYPES.includes(t)) warnings.push(`${t} nunca é oferecida: venda a prazo exige checar o crédito do cliente`);
+    if (t === "VALEGAS" && !cfg.revgasValegasEnabled) warnings.push("VALEGAS só é oferecida com REVGAS_VALEGAS_ENABLED=true");
+  }
+  if (!types) {
+    warnings.push("não foi possível ler /payment-types: o bot oferece a lista configurada sem conferir na RevGás");
+    return { name: "REVGAS_PAYMENT_TYPES", value: accepted.join(","), warnings };
+  }
+  const byCode = new Map(types.map((t) => [t.code, t]));
+  const offered = accepted.filter((t) => {
+    const known = byCode.get(t);
+    if (!known) warnings.push(`${t} não existe na RevGás: não será oferecida`);
+    else if (!known.active) warnings.push(`${t} está INACTIVE no estabelecimento ${cfg.revgasEstablishmentId}: não será oferecida`);
+    return known?.active === true;
+  });
+  return { name: "REVGAS_PAYMENT_TYPES", value: offered.join(",") || "(nenhuma)", warnings };
 }
 
 /** One GET per route the bot uses. Never writes. */

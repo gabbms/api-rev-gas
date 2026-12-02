@@ -1,15 +1,53 @@
 import { z } from "zod";
 
-/** Every payment type the bot knows. */
-export const ALL_PAYMENT_TYPES = ["PIX", "MONEY", "CARTAO_DE_CREDITO", "CARTAO_DE_DEBITO", "VALEGAS"] as const;
-export type PaymentType = (typeof ALL_PAYMENT_TYPES)[number];
+/**
+ * A RevGás payment code (`PIX`, `MONEY`, `GAS_DO_POVO`...). RevGás says which exist
+ * (`GET /payment-types`); REVGAS_PAYMENT_TYPES says which the bot offers.
+ */
+export type PaymentType = string;
 
-/** Accepted by default. VALEGAS only with REVGAS_VALEGAS_ENABLED (coupon code in payments[].serial). */
-export const PAYMENT_TYPES = ["PIX", "MONEY", "CARTAO_DE_CREDITO", "CARTAO_DE_DEBITO"] as const satisfies readonly PaymentType[];
+/** REVGAS_PAYMENT_TYPES default: what the bot offered before the list came from RevGás. Sorted. */
+export const DEFAULT_PAYMENT_TYPES = ["CARTAO_DE_CREDITO", "CARTAO_DE_DEBITO", "MONEY", "PIX"] as const;
 
-export function acceptedPaymentTypes(valegasEnabled: boolean): readonly PaymentType[] {
-  return valegasEnabled ? ALL_PAYMENT_TYPES : PAYMENT_TYPES;
+/** Never offered, even if configured: a sale on credit needs a credit-limit check the bot does not do. */
+export const BLOCKED_PAYMENT_TYPES: readonly string[] = ["CREDITO_CLIENTE"];
+
+/**
+ * Payment types the bot offers: the configured ones minus the blocked ones; VALEGAS only with
+ * REVGAS_VALEGAS_ENABLED (coupon code in payments[].serial), and then always. Sorted, so the tool
+ * definition built from it stays the same while the configuration does.
+ */
+export function acceptedPaymentTypes(configured: readonly string[], valegasEnabled: boolean): string[] {
+  const set = new Set(configured.filter((t) => !BLOCKED_PAYMENT_TYPES.includes(t) && t !== "VALEGAS"));
+  if (valegasEnabled) set.add("VALEGAS");
+  return [...set].sort();
 }
+
+/** Names used when RevGás has not said (or could not be read). */
+export const LOCAL_PAYMENT_LABELS: Record<string, string> = {
+  PIX: "Pix",
+  MONEY: "Dinheiro",
+  CARTAO_DE_CREDITO: "Cartão de crédito",
+  CARTAO_DE_DEBITO: "Cartão de débito",
+  VALEGAS: "Vale Gás",
+  GAS_DO_POVO: "Gás do Povo",
+};
+
+export const localPaymentLabel = (type: string): string => LOCAL_PAYMENT_LABELS[type] ?? type;
+
+/** One entry of `GET /payment-types?establishment_id=`. */
+export type RevgasPaymentType = { code: string; description: string; active: boolean };
+
+export const paymentTypePageSchema = z.object({
+  data: z.array(
+    z.object({
+      payment_type: z.string(),
+      payment_type_description: z.string().nullish(),
+      status: z.string().nullish(),
+    }),
+  ),
+  pagination: z.object({ has_next: z.boolean() }).optional(),
+});
 
 export const SALE_STATUSES = ["CANCEL", "OPEN", "ACTIVE", "WARNING", "CONFIRM", "CHECK"] as const;
 
@@ -122,6 +160,8 @@ export class RevgasError extends Error {
 
 export interface RevgasClient {
   findCustomersByPhone(phone: string): Promise<RevgasCustomer[]>;
+  /** Payment types of the establishment and whether each is ACTIVE there, every page. */
+  listPaymentTypes(establishmentId: number): Promise<RevgasPaymentType[]>;
   /** Walks every page. */
   listProducts(establishmentId: number): Promise<RevgasProduct[]>;
   /** Deals without customer or tag (general price per payment type), every page. */

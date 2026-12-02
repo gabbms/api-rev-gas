@@ -1,3 +1,4 @@
+import { DEFAULT_PAYMENT_TYPES } from "./revgas/types.js";
 import { z } from "zod";
 import { normalizePhone } from "./revgas/phone.js";
 
@@ -18,6 +19,12 @@ const envSchema = z.object({
   REVGAS_CUSTOMERS_ENABLED: z.string().optional(),
   REVGAS_VALEGAS_ENABLED: z.string().optional(),
   REVGAS_PRICE_PRIORITY: z.string().optional(),
+  REVGAS_PAYMENT_TYPES: z
+    .string()
+    .regex(/^\s*[A-Za-z_]+(\s*,\s*[A-Za-z_]+)*\s*$/, {
+      error: "REVGAS_PAYMENT_TYPES deve ser uma lista de formas de pagamento da RevGás separadas por vírgula (ex.: PIX,MONEY)",
+    })
+    .optional(),
   REVGAS_PRODUCT_IDS: z
     .string()
     .regex(/^\s*\d+(\s*,\s*\d+)*\s*$/, { error: "REVGAS_PRODUCT_IDS deve ser uma lista de ids separados por vírgula" })
@@ -65,6 +72,8 @@ export type AppConfig = {
   revgasValegasEnabled: boolean;
   /** Price from the customer deal > customer category (TAG) deal > general deal, for identified customers. */
   revgasPricePriority: boolean;
+  /** REVGAS_PAYMENT_TYPES as configured (upper case, sorted, no repeats). Blocked ones are dropped later. */
+  revgasPaymentTypes: string[];
   /** Only these products (and their cylinders) are offered; null = every product with a deal. */
   revgasProductIds: number[] | null;
   revgasBroadcast: "NONE" | "NEW_SALE";
@@ -139,6 +148,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     revgasCustomersEnabled: e.REVGAS_CUSTOMERS_ENABLED === "true",
     revgasValegasEnabled: e.REVGAS_VALEGAS_ENABLED === "true",
     revgasPricePriority: e.REVGAS_PRICE_PRIORITY === "true",
+    revgasPaymentTypes: e.REVGAS_PAYMENT_TYPES
+      ? [...new Set(e.REVGAS_PAYMENT_TYPES.split(",").map((t) => t.trim().toUpperCase()))].sort()
+      : [...DEFAULT_PAYMENT_TYPES],
     revgasProductIds: e.REVGAS_PRODUCT_IDS ? e.REVGAS_PRODUCT_IDS.split(",").map((s) => Number(s.trim())) : null,
     revgasBroadcast: e.REVGAS_BROADCAST,
     defaultCity: e.DEFAULT_CITY,
