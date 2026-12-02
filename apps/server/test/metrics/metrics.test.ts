@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "../../src/db/client.js";
-import { conversations, handoffs, messages, orderDrafts } from "../../src/db/schema.js";
+import { conversations, handoffs, llmUsage, messages, orderDrafts } from "../../src/db/schema.js";
 import { computeMetrics, parseRange } from "../../src/metrics/metrics.js";
 import { resetTables, setupTestDb } from "../helpers/testDb.js";
 
@@ -83,6 +83,15 @@ describe("computeMetrics", () => {
       },
       avgBotResponseMs: 5500,
       avgTimeToOrderMs: 360000,
+      ai: {
+        usdBrl: 5.5,
+        costUsd: 0,
+        costBrl: 0,
+        perConversationBrl: null,
+        perOrderBrl: 0,
+        tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        unpricedResponses: 0,
+      },
     });
   });
 
@@ -175,5 +184,41 @@ describe("computeMetrics — start of an attendance for the time to order", () =
     await sale(i, 16000, at("13:08:00", "2026-11-22"));
     // 60 s for the first sale, 180 s for the second
     expect((await computeMetrics(db, range(), { simulated: true })).avgTimeToOrderMs).toBe(120_000);
+  });
+});
+
+describe("computeMetrics — AI cost", () => {
+  async function usage(conversationId: string, time: Date, model: string, inputTokens: number, outputTokens: number) {
+    await db.insert(llmUsage).values({ conversationId, model, inputTokens, outputTokens, createdAt: time });
+  }
+
+  it("adds up the AI cost of the period, per conversation and per order, in reais at the configured rate", async () => {
+    const a = await conv("86900000011");
+    const b = await conv("86900000012");
+    await msg(a, "customer", at("10:00:00"));
+    await msg(b, "customer", at("10:00:00"));
+    // Opus 5.5: 100k input = $0.40, 10k output = $0.20 → $0.60 in A; $0.20 in B (50k input)
+    await usage(a, at("10:00:05"), "claude-opus-5-5", 100_000, 10_000);
+    await usage(b, at("10:00:05"), "claude-opus-5-5", 50_000, 0);
+    await usage(b, at("09:00:00", "2026-11-20"), "claude-opus-5-5", 1_000_000, 0); // another day: left out
+    await sale(a, 16000, at("10:05:00"));
+    const m = await computeMetrics(db, parseRange("2026-11-21", "2026-11-21"), { simulated: true, usdBrl: 5 });
+    expect(m.ai.costUsd).toBeCloseTo(0.8, 6);
+    expect(m.ai.costBrl).toBeCloseTo(4, 4);
+    expect(m.ai.perConversationBrl).toBeCloseTo(2, 4);
+    expect(m.ai.perOrderBrl).toBeCloseTo(4, 4); // every conversation's cost over the one sale
+    expect(m.ai.tokens).toEqual({ input: 150_000, output: 10_000, cacheRead: 0, cacheWrite: 0 });
+    expect(m.ai.usdBrl).toBe(5);
+  });
+
+  it("Review Focus 6: counts responses of a model without a price apart, and has no cost per order without sales", async () => {
+    const a = await conv("86900000013");
+    await usage(a, at("10:00:05"), "claude-opus-5-5", 1_000_000, 0);
+    await usage(a, at("10:00:06"), "claude-modelo-novo", 1_000_000, 0);
+    const m = await computeMetrics(db, parseRange("2026-11-21", "2026-11-21"), { simulated: true });
+    expect(m.ai.costUsd).toBeCloseTo(4, 6);
+    expect(m.ai.unpricedResponses).toBe(1);
+    expect(m.ai.perOrderBrl).toBeNull();
+    expect(m.ai.usdBrl).toBe(5.5);
   });
 });

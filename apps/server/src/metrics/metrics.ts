@@ -1,6 +1,7 @@
 import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { handoffs, messages, orderDrafts } from "../db/schema.js";
+import { round, sumCost } from "../agent/pricing.js";
+import { handoffs, llmUsage, messages, orderDrafts } from "../db/schema.js";
 
 export type MetricsRange = { fromDay: string; toDay: string; start: Date; end: Date };
 
@@ -21,6 +22,19 @@ export type Metrics = {
   avgBotResponseMs: number | null;
   /** From the first customer message after the previous sale to the sale. */
   avgTimeToOrderMs: number | null;
+  /** Estimated Claude cost of the period (llm_usage × agent/pricing.ts). */
+  ai: {
+    usdBrl: number;
+    costUsd: number;
+    costBrl: number;
+    /** Over the conversations that used the AI in the period; null if none. */
+    perConversationBrl: number | null;
+    /** Over the sales of the period, so it includes conversations that did not become a sale; null if no sale. */
+    perOrderBrl: number | null;
+    tokens: { input: number; output: number; cacheRead: number; cacheWrite: number };
+    /** Responses of a model with no price in agent/pricing.ts (left out of the cost). */
+    unpricedResponses: number;
+  };
 };
 
 // America/Fortaleza has no daylight saving time: always UTC-3.
@@ -72,7 +86,7 @@ function attendanceStart(timeline: { author: string; at: Date }[], saleAt: Date,
 
 const avg = (values: number[]) => (values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null);
 
-export async function computeMetrics(db: Db, range: MetricsRange, opts: { simulated: boolean }): Promise<Metrics> {
+export async function computeMetrics(db: Db, range: MetricsRange, opts: { simulated: boolean; usdBrl?: number }): Promise<Metrics> {
   const { start, end } = range;
   const inPeriod = (col: typeof messages.createdAt) => and(gte(col, start), lt(col, end));
 
@@ -134,6 +148,30 @@ export async function computeMetrics(db: Db, range: MetricsRange, opts: { simula
     if (start) toOrder.push(s.at.getTime() - start.getTime());
   }
 
+  const usdBrl = opts.usdBrl ?? 5.5;
+  const usage = await db
+    .select({
+      conversationId: llmUsage.conversationId,
+      model: llmUsage.model,
+      inputTokens: llmUsage.inputTokens,
+      outputTokens: llmUsage.outputTokens,
+      cacheCreationInputTokens: llmUsage.cacheCreationInputTokens,
+      cacheReadInputTokens: llmUsage.cacheReadInputTokens,
+    })
+    .from(llmUsage)
+    .where(and(gte(llmUsage.createdAt, start), lt(llmUsage.createdAt, end)));
+  const cost = sumCost(usage, usdBrl);
+  const aiConversations = new Set(usage.map((u) => u.conversationId)).size;
+  const tokens = usage.reduce(
+    (t, u) => ({
+      input: t.input + u.inputTokens,
+      output: t.output + u.outputTokens,
+      cacheRead: t.cacheRead + u.cacheReadInputTokens,
+      cacheWrite: t.cacheWrite + u.cacheCreationInputTokens,
+    }),
+    { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  );
+
   return {
     from: range.fromDay,
     to: range.toDay,
@@ -148,5 +186,14 @@ export async function computeMetrics(db: Db, range: MetricsRange, opts: { simula
     },
     avgBotResponseMs: avg(responses),
     avgTimeToOrderMs: avg(toOrder),
+    ai: {
+      usdBrl,
+      costUsd: cost.usd,
+      costBrl: cost.brl,
+      perConversationBrl: aiConversations ? round(cost.brl / aiConversations, 4) : null,
+      perOrderBrl: sales.length ? round(cost.brl / sales.length, 4) : null,
+      tokens,
+      unpricedResponses: cost.unpricedResponses,
+    },
   };
 }

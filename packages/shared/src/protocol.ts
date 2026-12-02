@@ -57,8 +57,21 @@ export const metricsSchema = z.object({
   handoffs: z.object({ total: z.number(), byReason: z.array(z.object({ reason: z.string(), count: z.number() })) }),
   avgBotResponseMs: z.number().nullable(),
   avgTimeToOrderMs: z.number().nullable(),
+  ai: z.object({
+    usdBrl: z.number(),
+    costUsd: z.number(),
+    costBrl: z.number(),
+    perConversationBrl: z.number().nullable(),
+    perOrderBrl: z.number().nullable(),
+    tokens: z.object({ input: z.number(), output: z.number(), cacheRead: z.number(), cacheWrite: z.number() }),
+    unpricedResponses: z.number(),
+  }),
 });
 export type Metrics = z.infer<typeof metricsSchema>;
+
+/** Estimated Claude cost of one conversation (GET /conversations/:id/trace). */
+export const aiCostSchema = z.object({ usd: z.number(), brl: z.number(), unpricedResponses: z.number() });
+export type AiCost = z.infer<typeof aiCostSchema>;
 
 // GET /conversations/:id/trace — what the AI did, for the attendant (no thinking, no raw content)
 export const traceItemSchema = z.discriminatedUnion("kind", [

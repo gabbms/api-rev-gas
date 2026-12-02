@@ -7,6 +7,9 @@ import { ChannelMismatchError, type ConversationService, type Outgoing } from ".
 import type { Db } from "../db/client.js";
 import { computeMetrics, parseRange } from "../metrics/metrics.js";
 import { buildTrace } from "../conversations/trace.js";
+import { eq } from "drizzle-orm";
+import { sumCost } from "../agent/pricing.js";
+import { llmUsage } from "../db/schema.js";
 
 type Socket = { send(data: string): void; readyState: number; OPEN: number };
 
@@ -100,7 +103,7 @@ export async function buildServer(deps: {
     } catch (e) {
       return reply.code(400).send({ error: e instanceof Error ? e.message : "Período inválido" });
     }
-    return computeMetrics(db, range, { simulated: !cfg.revgasWriteEnabled });
+    return computeMetrics(db, range, { simulated: !cfg.revgasWriteEnabled, usdBrl: cfg.aiCostUsdBrl });
   });
 
   app.get("/conversations/:id/messages", async (req, reply) => {
@@ -115,7 +118,8 @@ export async function buildServer(deps: {
     const params = idParams.safeParse(req.params);
     if (!params.success) return reply.code(400).send({ error: "id inválido" });
     const items = await buildTrace(db, params.data.id);
-    return { items: items.map((i) => ({ ...i, at: i.at.toISOString() })) };
+    const usage = await db.select().from(llmUsage).where(eq(llmUsage.conversationId, params.data.id));
+    return { items: items.map((i) => ({ ...i, at: i.at.toISOString() })), aiCost: sumCost(usage, cfg.aiCostUsdBrl) };
   });
 
   app.get("/ws", { websocket: true }, (socket) => {

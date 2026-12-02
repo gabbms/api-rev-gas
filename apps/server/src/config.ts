@@ -25,6 +25,10 @@ const envSchema = z.object({
       error: "REVGAS_PAYMENT_TYPES deve ser uma lista de formas de pagamento da RevGás separadas por vírgula (ex.: PIX,MONEY)",
     })
     .optional(),
+  AI_COST_USD_BRL: z.coerce
+    .number({ error: "AI_COST_USD_BRL deve ser a cotação do dólar em reais (ex.: 5.50)" })
+    .positive({ error: "AI_COST_USD_BRL deve ser maior que zero" })
+    .default(5.5),
   REVGAS_PRODUCT_IDS: z
     .string()
     .regex(/^\s*\d+(\s*,\s*\d+)*\s*$/, { error: "REVGAS_PRODUCT_IDS deve ser uma lista de ids separados por vírgula" })
@@ -72,6 +76,8 @@ export type AppConfig = {
   revgasValegasEnabled: boolean;
   /** Price from the customer deal > customer category (TAG) deal > general deal, for identified customers. */
   revgasPricePriority: boolean;
+  /** Dollar rate used to show the estimated AI cost in reais (AI_COST_USD_BRL). */
+  aiCostUsdBrl: number;
   /** REVGAS_PAYMENT_TYPES as configured (upper case, sorted, no repeats). Blocked ones are dropped later. */
   revgasPaymentTypes: string[];
   /** Only these products (and their cylinders) are offered; null = every product with a deal. */
@@ -148,6 +154,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     revgasCustomersEnabled: e.REVGAS_CUSTOMERS_ENABLED === "true",
     revgasValegasEnabled: e.REVGAS_VALEGAS_ENABLED === "true",
     revgasPricePriority: e.REVGAS_PRICE_PRIORITY === "true",
+    aiCostUsdBrl: e.AI_COST_USD_BRL,
     revgasPaymentTypes: e.REVGAS_PAYMENT_TYPES
       ? [...new Set(e.REVGAS_PAYMENT_TYPES.split(",").map((t) => t.trim().toUpperCase()))].sort()
       : [...DEFAULT_PAYMENT_TYPES],

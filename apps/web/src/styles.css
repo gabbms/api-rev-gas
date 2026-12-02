@@ -194,6 +194,8 @@ button, input { font: inherit; color: inherit; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
 .card { background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
 .card h3 { margin: 0 0 6px; font-size: var(--step--1); color: var(--steel); display: flex; gap: 6px; align-items: center; }
+.ai-note { grid-column: 1 / -1; margin: 0; font-size: var(--step--1); }
+.trace-cost { margin: 8px 0 0; padding: 0 4px; font-size: var(--step--1); }
 .card .big { margin: 0; font-size: 1.75rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .card .muted { margin: 6px 0 0; }
 .badge.simulated { background: var(--signal); color: var(--ink); }

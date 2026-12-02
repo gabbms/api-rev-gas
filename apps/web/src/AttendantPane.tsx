@@ -1,6 +1,7 @@
-import { traceItemSchema, type ConversationSummary, type HistoryItem, type TraceItem } from "@revgas/shared";
+import { aiCostSchema, traceItemSchema, type AiCost, type ConversationSummary, type HistoryItem, type TraceItem } from "@revgas/shared";
 import { useEffect, useState, type FormEvent } from "react";
 import { MessageText, time } from "./MessageText";
+import { dollars, reais } from "./MetricsPane";
 import { connection, formatPhone } from "./ws";
 
 const AUTHOR_LABEL: Record<string, string> = { customer: "Cliente", bot: "Bot", attendant: "Atendente", system: "Sistema" };
@@ -11,6 +12,7 @@ export function AttendantPane({ conversations, version }: { conversations: Conve
   const [reply, setReply] = useState("");
   const [showTrace, setShowTrace] = useState(false);
   const [trace, setTrace] = useState<TraceItem[]>([]);
+  const [aiCost, setAiCost] = useState<AiCost | null>(null);
   const selected = conversations.find((c) => c.id === selectedId) ?? null;
 
   // Every change on the server bumps `version`; refetch the open conversation.
@@ -30,8 +32,13 @@ export function AttendantPane({ conversations, version }: { conversations: Conve
     if (!selectedId || !showTrace) return;
     let alive = true;
     void fetch(`/conversations/${selectedId}/trace`)
-      .then((r) => r.json() as Promise<{ items: unknown[] }>)
-      .then((body) => alive && setTrace(body.items.map((i) => traceItemSchema.parse(i))));
+      .then((r) => r.json() as Promise<{ items: unknown[]; aiCost?: unknown }>)
+      .then((body) => {
+        if (!alive) return;
+        setTrace(body.items.map((i) => traceItemSchema.parse(i)));
+        const cost = aiCostSchema.safeParse(body.aiCost);
+        setAiCost(cost.success ? cost.data : null);
+      });
     return () => {
       alive = false;
     };
@@ -132,6 +139,12 @@ export function AttendantPane({ conversations, version }: { conversations: Conve
                   </li>
                 ))}
               </ol>
+              {showTrace && aiCost && (
+                <p className="muted trace-cost">
+                  Custo de IA desta conversa: {reais(aiCost.brl)} ({dollars(aiCost.usd)}), estimado.
+                  {aiCost.unpricedResponses > 0 && ` ${aiCost.unpricedResponses} resposta(s) sem preço cadastrado.`}
+                </p>
+              )}
               {selected.mode === "human" && (
                 <form className="composer" onSubmit={submit}>
                   <input

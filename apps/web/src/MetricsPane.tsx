@@ -4,6 +4,17 @@ import { useEffect, useState } from "react";
 const money = (cents: number) =>
   (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2 });
 
+/** AI costs are small: tiny values are said as such, never shown as R$ 0,00. */
+export function reais(value: number | null): string {
+  if (value === null) return "—";
+  if (value > 0 && value < 0.01) return "menos de R$ 0,01";
+  return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2 });
+}
+
+export function dollars(value: number): string {
+  return `US$ ${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+}
+
 function duration(ms: number | null): string {
   if (ms === null) return "—";
   const s = Math.round(ms / 1000);
@@ -103,6 +114,27 @@ export function MetricsPane({ version }: { version: number }) {
             <h3>Do "oi" ao pedido registrado</h3>
             <p className="big">{duration(data.avgTimeToOrderMs)}</p>
           </article>
+          <article className="card">
+            <h3>Custo da IA</h3>
+            <p className="big">{reais(data.ai.costBrl)}</p>
+            <p className="muted">
+              {dollars(data.ai.costUsd)} · {data.ai.tokens.input.toLocaleString("pt-BR")} tokens de entrada,{" "}
+              {data.ai.tokens.output.toLocaleString("pt-BR")} de saída
+            </p>
+          </article>
+          <article className="card">
+            <h3>Custo da IA por conversa</h3>
+            <p className="big">{reais(data.ai.perConversationBrl)}</p>
+          </article>
+          <article className="card">
+            <h3>Custo da IA por pedido {simulated}</h3>
+            <p className="big">{reais(data.ai.perOrderBrl)}</p>
+            <p className="muted">Custo de todas as conversas do período ÷ pedidos registrados</p>
+          </article>
+          <p className="muted ai-note">
+            Custos da IA estimados pela tabela de preços da Anthropic; cotação configurada: {reais(data.ai.usdBrl)} por dólar.
+            {data.ai.unpricedResponses > 0 && ` ${data.ai.unpricedResponses} resposta(s) de um modelo sem preço cadastrado ficaram de fora.`}
+          </p>
         </div>
       )}
     </section>

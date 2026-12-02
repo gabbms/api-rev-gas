@@ -134,6 +134,7 @@ describe("HTTP server", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().items).toEqual([{ kind: "tool", name: "listar_produtos", summary: "2 produtos", isError: false, at: expect.any(String) }]);
     expect(res.body).not.toContain("raciocínio privado");
+    expect(res.json().aiCost).toEqual({ usd: 0, brl: 0, unpricedResponses: 0 });
     expect((await app.inject({ method: "GET", url: "/conversations/x/trace" })).statusCode).toBe(400);
     seen.push(res.body);
   });

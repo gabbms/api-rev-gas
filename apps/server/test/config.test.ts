@@ -8,6 +8,13 @@ const required = {
 };
 
 describe("loadConfig", () => {
+  it("AI_COST_USD_BRL defaults to 5.50 and must be a positive number", () => {
+    expect(loadConfig(required).aiCostUsdBrl).toBe(5.5);
+    expect(loadConfig({ ...required, AI_COST_USD_BRL: "5.20" }).aiCostUsdBrl).toBe(5.2);
+    expect(() => loadConfig({ ...required, AI_COST_USD_BRL: "0" })).toThrow(/AI_COST_USD_BRL/);
+    expect(() => loadConfig({ ...required, AI_COST_USD_BRL: "cinco" })).toThrow(/AI_COST_USD_BRL/);
+  });
+
   describe("REVGAS_PAYMENT_TYPES", () => {
     it("defaults to the four payment types the bot has always offered, sorted", () => {
       expect(loadConfig(required).revgasPaymentTypes).toEqual(["CARTAO_DE_CREDITO", "CARTAO_DE_DEBITO", "MONEY", "PIX"]);
