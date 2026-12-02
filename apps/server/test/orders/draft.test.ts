@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { SellableProduct } from "../../src/catalog/catalog.js";
-import { buildDraft, formatCents, toSalePayload, type DraftInput } from "../../src/orders/draft.js";
+import {
+  GAS_DO_POVO_ALONE,
+  GAS_DO_POVO_NEEDS_EMPTY,
+  GAS_DO_POVO_NOTE,
+  GAS_DO_POVO_ONE_UNIT,
+  GAS_DO_POVO_ONLY_P13,
+  buildDraft,
+  formatCents,
+  toSalePayload,
+  type DraftInput,
+} from "../../src/orders/draft.js";
 
 const GAS = 23740;
 const CYLINDER = 23741;
@@ -388,5 +398,46 @@ describe("payment names and Gás do Povo", () => {
   it("sends the RevGás code as it is in the sale", () => {
     const r = ok(buildDraft(input({ payments: [{ type: "GAS_DO_POVO" }] }), withPovo, null, 10));
     expect(toSalePayload(r.data, 2580, "NONE").payments).toEqual([{ payment_type: "GAS_DO_POVO", value: 105 }]);
+  });
+});
+
+describe("Gás do Povo rules (decided by the code, not the AI)", () => {
+  // Real prices of the RevGás test account: 45 kg and water at R$ 0,01, no price for the 13 kg cylinder.
+  const povo: SellableProduct[] = [
+    { productId: GAS, description: "GLP 13KG ENVASADO NO BOTIJÃO", containerId: CYLINDER, pricesCents: { PIX: 15000, GAS_DO_POVO: 15000 } },
+    { productId: CYLINDER, description: "VASILHAME 13KG", containerId: null, pricesCents: { PIX: 1000 } },
+    { productId: GAS45, description: "GLP 45KG MA", containerId: CYLINDER45, pricesCents: { PIX: 10000, GAS_DO_POVO: 1 } },
+    { productId: CYLINDER45, description: "VASILHAME 45KG MA", containerId: null, pricesCents: { PIX: 120000, GAS_DO_POVO: 1 } },
+    { productId: WATER, description: "AGUA 10L", containerId: null, pricesCents: { PIX: 1500, GAS_DO_POVO: 1 } },
+  ];
+  const gdp = (over: Partial<DraftInput> = {}) => input({ payments: [{ type: "GAS_DO_POVO" }], emptyCylinders: 1, ...over });
+
+  it("is only for the 13 kg gas cylinder, even when RevGás has a price for other products", () => {
+    expect(errors(buildDraft(gdp({ items: [{ productId: GAS45, quantity: 1 }] }), povo, null, 10))).toEqual([GAS_DO_POVO_ONLY_P13]);
+    expect(errors(buildDraft(gdp({ items: [{ productId: WATER, quantity: 1 }] }), povo, null, 10))).toEqual([GAS_DO_POVO_ONLY_P13]);
+    expect(
+      errors(buildDraft(gdp({ items: [{ productId: GAS, quantity: 1 }, { productId: WATER, quantity: 1 }] }), povo, null, 10)),
+    ).toEqual([GAS_DO_POVO_ONLY_P13]);
+  });
+
+  it("needs the empty cylinder for the swap, with a clear message instead of a price error", () => {
+    expect(errors(buildDraft(gdp({ emptyCylinders: 0 }), povo, null, 10))).toEqual([GAS_DO_POVO_NEEDS_EMPTY]);
+  });
+
+  it("covers one cylinder per order", () => {
+    expect(errors(buildDraft(gdp({ items: [{ productId: GAS, quantity: 2 }], emptyCylinders: 2 }), povo, null, 10))).toEqual([GAS_DO_POVO_ONE_UNIT]);
+  });
+
+  it("cannot be combined with another payment", () => {
+    const mixed = gdp({ payments: [{ type: "GAS_DO_POVO", amountCents: 10000 }, { type: "PIX" }] });
+    expect(errors(buildDraft(mixed, povo, null, 10))).toEqual([GAS_DO_POVO_ALONE]);
+  });
+
+  it("tells the customer there is nothing to pay for the gas, freight apart, and how it is validated", () => {
+    const r = ok(buildDraft(gdp(), povo, null, 10));
+    expect(r.summaryText).toContain("Total: R$ 150,00 (pago pelo programa Gás do Povo)");
+    expect(r.summaryText).toContain("Na entrega, nada a pagar pelo gás. Se a revenda cobrar frete, ele é pago à parte.");
+    expect(r.summaryText).toContain(GAS_DO_POVO_NOTE);
+    expect(r.summaryText.split(String.fromCharCode(10))).not.toContain("Total: R$ 150,00");
   });
 });

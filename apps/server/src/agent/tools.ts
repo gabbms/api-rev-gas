@@ -7,6 +7,12 @@ import { getProfile, hasAddress, pricingCustomer, setRevgasCustomerId } from "..
 import type { Db } from "../db/client.js";
 import { conversations } from "../db/schema.js";
 import { formatCents } from "../orders/draft.js";
+
+/** What the AI must tell the customer about Gás do Povo. The rules themselves are enforced in orders/draft.ts. */
+const GAS_DO_POVO_RULES_FOR_AI =
+  "Gás do Povo: vale só para o botijão de gás de 13 kg, um por pedido, e não se combina com outra forma de pagamento. " +
+  "O cliente precisa entregar o botijão vazio na troca: não há vasilhame avulso pelo Gás do Povo. " +
+  "O gás sai sem custo para o cliente; um frete, se a revenda cobrar, é à parte. A validação é feita na entrega.";
 import type { OrderService } from "../orders/orderService.js";
 import { ninthDigitVariants } from "../revgas/phone.js";
 import {
@@ -295,6 +301,9 @@ async function listarProdutos(ctx: ToolContext, deps: AgentDeps): Promise<ToolRe
   return ok(
     JSON.stringify({
       aviso: "O preço pode variar conforme a forma de pagamento. O preço de referência é no Pix (ou dinheiro).",
+      ...(acceptedPaymentTypes(deps.cfg.revgasPaymentTypes, deps.cfg.revgasValegasEnabled).includes("GAS_DO_POVO")
+        ? { gasDoPovo: GAS_DO_POVO_RULES_FOR_AI }
+        : {}),
       produtos: products.map((p) => {
         const container = p.containerId ? byId.get(p.containerId) : undefined;
         return {

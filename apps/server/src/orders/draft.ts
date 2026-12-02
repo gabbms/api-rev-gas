@@ -54,6 +54,31 @@ function paymentLabel(p: { type: PaymentType; couponCode?: string }, labelOf: Pa
 /** Fixed line for Gás do Povo: the benefit is validated by the deliverer, never by the bot. */
 export const GAS_DO_POVO_NOTE =
   "Gás do Povo: a validação é feita na entrega, com o cartão do Bolsa Família, o cartão de débito da Caixa ou o CPF.";
+export const GAS_DO_POVO_FREE =
+  "Na entrega, nada a pagar pelo gás. Se a revenda cobrar frete, ele é pago à parte.";
+
+// Gás do Povo program rules. Decided here, never by the AI or by the RevGás deals alone (the test
+// account prices 45 kg and water at R$ 0,01 for Gás do Povo).
+export const GAS_DO_POVO_ONLY_P13 = "O Gás do Povo vale só para o botijão de gás de 13 kg";
+export const GAS_DO_POVO_ONE_UNIT = "O Gás do Povo vale para um botijão por pedido";
+export const GAS_DO_POVO_NEEDS_EMPTY = "No Gás do Povo é preciso entregar o botijão vazio na troca";
+export const GAS_DO_POVO_ALONE = "O Gás do Povo não pode ser combinado com outra forma de pagamento";
+
+/** The 13 kg gas cylinder (P13): a gas product (it has a cylinder) described as 13 kg. */
+const isP13Gas = (p: SellableProduct) => p.containerId !== null && /\b13\s*KG\b/i.test(p.description);
+
+/** First Gás do Povo rule the order breaks, if any. Empties not yet informed are asked as usual. */
+function gasDoPovoError(input: DraftInput, merged: Map<number, number>, find: (id: number) => SellableProduct | undefined): string | null {
+  if (input.payments.length > 1) return GAS_DO_POVO_ALONE;
+  for (const id of merged.keys()) {
+    const p = find(id);
+    if (!p || !isP13Gas(p)) return GAS_DO_POVO_ONLY_P13;
+  }
+  const units = [...merged.values()].reduce((a, b) => a + b, 0);
+  if (units > 1) return GAS_DO_POVO_ONE_UNIT;
+  if (input.emptyCylinders !== undefined && input.emptyCylinders < units) return GAS_DO_POVO_NEEDS_EMPTY;
+  return null;
+}
 
 const ADDRESS_FIELDS: [keyof DraftAddress, string][] = [
   ["location", "rua"],
@@ -91,6 +116,11 @@ export function buildDraft(
   const merged = new Map<number, number>();
   for (const item of input.items) merged.set(item.productId, (merged.get(item.productId) ?? 0) + item.quantity);
   if (merged.size === 0) errors.push("Pedido sem itens");
+
+  if (merged.size > 0 && input.payments.some((p) => p.type === "GAS_DO_POVO")) {
+    const povo = gasDoPovoError(input, merged, find);
+    if (povo) return { ok: false, errors: [povo] };
+  }
 
   // C3: each gas unit needs an empty cylinder to swap; the missing ones are sold (container product),
   // grouped by container type. Empties are used in item order.
@@ -231,6 +261,7 @@ function valeGasNote(d: DraftData): string[] {
 }
 
 function summarize(d: DraftData, labelOf: PaymentLabeler): string {
+  const gasDoPovo = d.payments.some((p) => p.type === "GAS_DO_POVO");
   const a = d.address;
   const extras = [a.complement, a.landmark ? `ref.: ${a.landmark}` : undefined].filter(Boolean);
   const street = `${a.location}, ${a.number}${extras.length ? ` (${extras.join("; ")})` : ""}`;
@@ -241,10 +272,10 @@ function summarize(d: DraftData, labelOf: PaymentLabeler): string {
   return [
     "Resumo do pedido:",
     ...d.lines.map((l) => `• ${l.quantity}x ${l.description} — ${formatCents(l.totalCents)}`),
-    `Total: ${formatCents(d.totalCents)}`,
+    `Total: ${formatCents(d.totalCents)}${gasDoPovo ? " (pago pelo programa Gás do Povo)" : ""}`,
     `Pagamento: ${payment}`,
     ...valeGasNote(d),
-    ...(d.payments.some((p) => p.type === "GAS_DO_POVO") ? [GAS_DO_POVO_NOTE] : []),
+    ...(gasDoPovo ? [GAS_DO_POVO_FREE, GAS_DO_POVO_NOTE] : []),
     `Entrega: ${street} – ${a.neighborhood}, ${a.city}/${a.state}`,
     ...(d.observation ? [`Obs.: ${d.observation}`] : []),
     SUMMARY_QUESTION,

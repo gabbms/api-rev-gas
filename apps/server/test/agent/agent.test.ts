@@ -572,6 +572,14 @@ describe("tools", () => {
       expect(r.content).toContain("Pix");
     });
 
+    it("listar_produtos tells the AI the Gás do Povo rules only when Gás do Povo is offered", async () => {
+      const off = JSON.parse((await runTool("listar_produtos", {}, ctx(), deps(scriptedAnthropic()))).content);
+      expect(off.gasDoPovo).toBeUndefined();
+      const on = JSON.parse((await runTool("listar_produtos", {}, ctx(), deps(scriptedAnthropic(), { cfg: povo }))).content);
+      expect(on.gasDoPovo).toContain("só para o botijão de gás de 13 kg");
+      expect(on.gasDoPovo).toContain("não há vasilhame avulso");
+    });
+
     it("the order summary uses the RevGás names", async () => {
       fake.paymentTypes = [
         { code: "PIX", description: "PIX", active: true },
