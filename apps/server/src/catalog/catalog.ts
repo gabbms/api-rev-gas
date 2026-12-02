@@ -102,7 +102,9 @@ export class Catalog {
    */
   paymentLabel(type: PaymentType): string {
     if (type === "PIX") return "Pix";
-    return this.cache?.base.paymentTypes?.get(type)?.description ?? localPaymentLabel(type);
+    const description = this.cache?.base.paymentTypes?.get(type)?.description.trim();
+    // A description that is just the code ("MONEY") is no name for a customer.
+    return description && description !== type ? description : localPaymentLabel(type);
   }
 
   async get(productId: number, customer?: PricingCustomer | null): Promise<SellableProduct | null> {

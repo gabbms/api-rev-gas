@@ -43,10 +43,17 @@ export type DraftResult = { ok: true; data: DraftData; summaryText: string } | {
 /** Local names; the catalog's RevGás names take precedence where it is available. */
 export const PAYMENT_LABELS = LOCAL_PAYMENT_LABELS;
 
+/** Customer-facing name of a payment type (the catalog's RevGás names, or the local ones). */
+export type PaymentLabeler = (type: PaymentType) => string;
+
 /** Payment label for the customer; a Vale Gás coupon shows only its last 4 characters. */
-function paymentLabel(p: { type: PaymentType; couponCode?: string }): string {
-  return p.couponCode ? `${localPaymentLabel(p.type)} (cupom final ${p.couponCode.slice(-4)})` : localPaymentLabel(p.type);
+function paymentLabel(p: { type: PaymentType; couponCode?: string }, labelOf: PaymentLabeler): string {
+  return p.couponCode ? `${labelOf(p.type)} (cupom final ${p.couponCode.slice(-4)})` : labelOf(p.type);
 }
+
+/** Fixed line for Gás do Povo: the benefit is validated by the deliverer, never by the bot. */
+export const GAS_DO_POVO_NOTE =
+  "Gás do Povo: a validação é feita na entrega, com o cartão do Bolsa Família, o cartão de débito da Caixa ou o CPF.";
 
 const ADDRESS_FIELDS: [keyof DraftAddress, string][] = [
   ["location", "rua"],
@@ -75,6 +82,7 @@ export function buildDraft(
   products: SellableProduct[],
   customerId: number | null,
   maxQty: number,
+  labelOf: PaymentLabeler = localPaymentLabel,
 ): DraftResult {
   const errors: string[] = [];
   const find = (id: number) => products.find((p) => p.productId === id);
@@ -129,7 +137,7 @@ export function buildDraft(
     if (paymentTypes.length === 0) continue; // reported by fillPayments
     const unavailable = paymentTypes.filter((t) => product.pricesCents[t] === undefined);
     if (unavailable.length > 0) {
-      errors.push(`${product.description} não pode ser pago com ${unavailable.map((t) => localPaymentLabel(t)).join(", ")}`);
+      errors.push(`${product.description} não pode ser pago com ${unavailable.map((t) => labelOf(t)).join(", ")}`);
       continue;
     }
     const prices = new Set(paymentTypes.map((t) => product.pricesCents[t]!));
@@ -172,7 +180,7 @@ export function buildDraft(
     totalCents,
     customerId,
   };
-  return { ok: true, data, summaryText: summarize(data) };
+  return { ok: true, data, summaryText: summarize(data, labelOf) };
 }
 
 function fillPayments(
@@ -222,20 +230,21 @@ function valeGasNote(d: DraftData): string[] {
   return [rest > 0 ? `Na entrega, só ${formatCents(rest)}; o restante é coberto pelo vale.` : "Nada a pagar na entrega: o valor é coberto pelo vale."];
 }
 
-function summarize(d: DraftData): string {
+function summarize(d: DraftData, labelOf: PaymentLabeler): string {
   const a = d.address;
   const extras = [a.complement, a.landmark ? `ref.: ${a.landmark}` : undefined].filter(Boolean);
   const street = `${a.location}, ${a.number}${extras.length ? ` (${extras.join("; ")})` : ""}`;
   const payment =
     d.payments.length === 1
-      ? paymentLabel(d.payments[0]!)
-      : d.payments.map((p) => `${paymentLabel(p)} ${formatCents(p.amountCents!)}`).join(" + ");
+      ? paymentLabel(d.payments[0]!, labelOf)
+      : d.payments.map((p) => `${paymentLabel(p, labelOf)} ${formatCents(p.amountCents!)}`).join(" + ");
   return [
     "Resumo do pedido:",
     ...d.lines.map((l) => `• ${l.quantity}x ${l.description} — ${formatCents(l.totalCents)}`),
     `Total: ${formatCents(d.totalCents)}`,
     `Pagamento: ${payment}`,
     ...valeGasNote(d),
+    ...(d.payments.some((p) => p.type === "GAS_DO_POVO") ? [GAS_DO_POVO_NOTE] : []),
     `Entrega: ${street} – ${a.neighborhood}, ${a.city}/${a.state}`,
     ...(d.observation ? [`Obs.: ${d.observation}`] : []),
     SUMMARY_QUESTION,

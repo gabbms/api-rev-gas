@@ -13,7 +13,6 @@ import {
   RevgasError,
   DEFAULT_PAYMENT_TYPES,
   acceptedPaymentTypes,
-  localPaymentLabel,
   type PaymentType,
   type RevgasClient,
   type RevgasCustomer,
@@ -209,9 +208,9 @@ function invalid(error: z.ZodError): ToolResult {
 
 const reais = (value: number) => `R$ ${value.toFixed(2).replace(".", ",")}`;
 
-function pricesByPayment(prices: PriceTable): Record<string, string> {
+function pricesByPayment(prices: PriceTable, labelOf: (type: string) => string): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [t, cents] of Object.entries(prices)) if (cents !== undefined) out[localPaymentLabel(t)] = formatCents(cents);
+  for (const [t, cents] of Object.entries(prices)) if (cents !== undefined) out[labelOf(t)] = formatCents(cents);
   return out;
 }
 
@@ -300,7 +299,7 @@ async function listarProdutos(ctx: ToolContext, deps: AgentDeps): Promise<ToolRe
           productId: p.productId,
           description: p.description,
           precoReferencia: ref(p.pricesCents),
-          precosPorPagamento: pricesByPayment(p.pricesCents),
+          precosPorPagamento: pricesByPayment(p.pricesCents, (t) => deps.catalog.paymentLabel(t)),
           ...(container
             ? { vasilhame: { productId: container.productId, description: container.description, precoReferencia: ref(container.pricesCents) } }
             : {}),

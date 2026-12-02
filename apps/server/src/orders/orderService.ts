@@ -41,7 +41,7 @@ export class OrderService {
   ): Promise<DraftResult & { draftId?: string }> {
     // REVGAS_PRICE_PRIORITY: the Catalog decides customer > category > general for an identified customer.
     const products = await this.catalog.list(await pricingCustomer(this.db, this.cfg, customerId));
-    const result = buildDraft(input, products, customerId, this.cfg.maxItemQuantity);
+    const result = buildDraft(input, products, customerId, this.cfg.maxItemQuantity, (t) => this.catalog.paymentLabel(t));
     if (!result.ok) return result;
 
     const values = {

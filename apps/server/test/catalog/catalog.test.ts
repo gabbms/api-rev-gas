@@ -308,5 +308,9 @@ describe("Catalog — payment types from RevGás", () => {
     expect(catalog.paymentLabel("CARTAO_DE_CREDITO")).toBe("Cartão de Crédito");
     expect(catalog.paymentLabel("PIX")).toBe("Pix");
     expect(catalog.paymentLabel("NAO_EXISTE")).toBe("NAO_EXISTE");
+    fake.paymentTypes = [{ code: "MONEY", description: "MONEY", active: true }];
+    const other = new Catalog(fake, 2580, { ttlMs: 1000, now, acceptedPayments: accepted });
+    await other.list();
+    expect(other.paymentLabel("MONEY")).toBe("Dinheiro"); // a description that is just the code is not used
   });
 });

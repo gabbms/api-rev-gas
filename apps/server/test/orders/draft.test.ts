@@ -358,3 +358,35 @@ describe("buildDraft — price source", () => {
     expect(ok(buildDraft(input(), products, null, 10)).data.lines[0]?.priceSource).toBe("PAYMENT_TYPE");
   });
 });
+
+describe("payment names and Gás do Povo", () => {
+  const withPovo: SellableProduct[] = [
+    { productId: GAS, description: "GLP 13KG", containerId: CYLINDER, pricesCents: { PIX: 11000, GAS_DO_POVO: 10500 } },
+    { productId: CYLINDER, description: "VASILHAME 13KG", containerId: null, pricesCents: { PIX: 1000, GAS_DO_POVO: 1000 } },
+  ];
+  const revgasName = (t: string) => ({ PIX: "Pix", MONEY: "Dinheiro em espécie", GAS_DO_POVO: "Gás do Povo" })[t] ?? t;
+
+  it("names the payment in the summary with the given names (the catalog's RevGás names)", () => {
+    const r = ok(buildDraft(input({ payments: [{ type: "MONEY" }] }), products, null, 10, revgasName));
+    expect(r.summaryText).toContain("Pagamento: Dinheiro em espécie");
+  });
+
+  it("names a payment the product cannot take with the same names", () => {
+    const e = errors(buildDraft(input({ items: [{ productId: GAS45, quantity: 1 }], payments: [{ type: "MONEY" }] }), products, null, 10, revgasName));
+    expect(e).toContain("GLP 45KG não pode ser pago com Dinheiro em espécie");
+  });
+
+  it("adds a fixed line saying Gás do Povo is validated on delivery", () => {
+    const r = ok(buildDraft(input({ payments: [{ type: "GAS_DO_POVO" }] }), withPovo, null, 10, revgasName));
+    expect(r.summaryText).toContain("Pagamento: Gás do Povo");
+    expect(r.summaryText).toContain(
+      "Gás do Povo: a validação é feita na entrega, com o cartão do Bolsa Família, o cartão de débito da Caixa ou o CPF.",
+    );
+    expect(ok(buildDraft(input(), withPovo, null, 10, revgasName)).summaryText).not.toContain("validação é feita na entrega");
+  });
+
+  it("sends the RevGás code as it is in the sale", () => {
+    const r = ok(buildDraft(input({ payments: [{ type: "GAS_DO_POVO" }] }), withPovo, null, 10));
+    expect(toSalePayload(r.data, 2580, "NONE").payments).toEqual([{ payment_type: "GAS_DO_POVO", value: 105 }]);
+  });
+});

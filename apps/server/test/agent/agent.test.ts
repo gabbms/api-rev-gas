@@ -527,6 +527,44 @@ describe("tools", () => {
     expect(r.isError).toBe(true);
   });
 
+  describe("payment types from the configuration and RevGás", () => {
+    const povo = loadConfig({ DATABASE_URL: "postgres://x", REVGAS_API_KEY: "k", ANTHROPIC_API_KEY: "a", REVGAS_PAYMENT_TYPES: "PIX,GAS_DO_POVO,CREDITO_CLIENTE" });
+    const enumOf = (c: typeof povo) =>
+      (toolDefinitionsFor(c).find((t) => t.name === "montar_pedido")!.input_schema as any).properties.payments.items.properties.type.enum;
+
+    it("Review Focus 3: the montar_pedido enum comes from the configuration (sorted, without blocked types), not from RevGás", async () => {
+      expect(enumOf(povo)).toEqual(["GAS_DO_POVO", "PIX"]);
+      const before = JSON.stringify(toolDefinitionsFor(povo));
+      fake.paymentTypes = [{ code: "PIX", description: "PIX", active: false }];
+      await deps(scriptedAnthropic(), { cfg: povo }).catalog.list();
+      expect(JSON.stringify(toolDefinitionsFor(povo))).toBe(before);
+    });
+
+    it("listar_produtos names each payment with the RevGás description", async () => {
+      fake.paymentTypes = [
+        { code: "PIX", description: "PIX", active: true },
+        { code: "MONEY", description: "Dinheiro em espécie", active: true },
+        { code: "CARTAO_DE_CREDITO", description: "Cartão de Crédito", active: true },
+      ];
+      const r = await runTool("listar_produtos", {}, ctx(), deps(scriptedAnthropic()));
+      expect(r.content).toContain("Dinheiro em espécie");
+      expect(r.content).toContain("Pix");
+    });
+
+    it("the order summary uses the RevGás names", async () => {
+      fake.paymentTypes = [
+        { code: "PIX", description: "PIX", active: true },
+        { code: "MONEY", description: "Dinheiro em espécie", active: true },
+      ];
+      const d = deps(scriptedAnthropic());
+      await d.catalog.list();
+      const r = await runTool("montar_pedido", { ...orderInput, payments: [{ type: "MONEY" }] }, ctx(), d);
+      expect(r.isError).toBe(false);
+      const [draft] = await db.select().from(orderDrafts).where(eq(orderDrafts.conversationId, conversationId));
+      expect(draft?.summaryText).toContain("Pagamento: Dinheiro em espécie");
+    });
+  });
+
   describe("with REVGAS_VALEGAS_ENABLED=true", () => {
     const vgOn = loadConfig({ DATABASE_URL: "postgres://x", REVGAS_API_KEY: "k", ANTHROPIC_API_KEY: "a", REVGAS_VALEGAS_ENABLED: "true" });
 
