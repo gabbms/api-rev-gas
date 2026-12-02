@@ -7,7 +7,7 @@ import { runTool, toolDefinitions, toolDefinitionsFor } from "../../src/agent/to
 import { Catalog } from "../../src/catalog/catalog.js";
 import { loadConfig } from "../../src/config.js";
 import type { Db } from "../../src/db/client.js";
-import { conversations, customerProfiles, llmTurns, orderDrafts } from "../../src/db/schema.js";
+import { conversations, customerProfiles, llmTurns, llmUsage, orderDrafts } from "../../src/db/schema.js";
 import { OrderService } from "../../src/orders/orderService.js";
 import { FakeRevgasClient } from "../../src/revgas/fakeClient.js";
 import { HttpRevgasClient } from "../../src/revgas/httpClient.js";
@@ -220,6 +220,15 @@ describe("runAgentTurn", () => {
     const result = await runAgentTurn(ctx(), "algo", deps(scriptedAnthropic(refused)));
     expect(result.events.handoff).toEqual({ reason: "IA recusou" });
     expect(result.replyText).toBeNull();
+    expect(await db.select().from(llmUsage)).toHaveLength(1); // a refused request is billed too
+  });
+
+  it("records the token usage of every API call of the turn", async () => {
+    const first = reply([toolUse("u1", "listar_produtos", {})], "tool_use");
+    await runAgentTurn(ctx(), "oi", deps(scriptedAnthropic(first, reply([text("Temos o de 13 kg.")], "end_turn"))));
+    const rows = await db.select().from(llmUsage).where(eq(llmUsage.conversationId, conversationId));
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.model === "claude-opus-5-5" && r.inputTokens === 1 && r.outputTokens === 1)).toBe(true);
   });
 
   it("stops after 8 tool-use iterations and hands off", async () => {

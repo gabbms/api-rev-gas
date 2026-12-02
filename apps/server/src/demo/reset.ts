@@ -1,5 +1,5 @@
 import type { Db } from "../db/client.js";
-import { conversations, customerProfiles, handoffs, llmTurns, messages, orderDrafts, simulatedSales } from "../db/schema.js";
+import { conversations, customerProfiles, handoffs, llmTurns, llmUsage, messages, orderDrafts, simulatedSales } from "../db/schema.js";
 
 export const CONFIRMATION = "APAGAR";
 
@@ -36,6 +36,7 @@ export async function wipeDemoData(db: Db) {
   return db.transaction(async (tx) => {
     const n = async (table: Parameters<typeof tx.delete>[0]) => (await tx.delete(table).returning()).length;
     const llm = await n(llmTurns);
+    const usage = await n(llmUsage);
     const msgs = await n(messages);
     const hand = await n(handoffs);
     const drafts = await n(orderDrafts);
@@ -46,6 +47,7 @@ export async function wipeDemoData(db: Db) {
       conversations: convs,
       messages: msgs,
       llmTurns: llm,
+      llmUsage: usage,
       orderDrafts: drafts,
       handoffs: hand,
       customerProfiles: profiles,

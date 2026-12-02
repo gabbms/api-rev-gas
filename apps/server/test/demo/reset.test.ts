@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "../../src/db/client.js";
-import { conversations, customerProfiles, handoffs, llmTurns, messages, orderDrafts, simulatedSales } from "../../src/db/schema.js";
+import { conversations, customerProfiles, handoffs, llmTurns, llmUsage, messages, orderDrafts, simulatedSales } from "../../src/db/schema.js";
 import { checkResetAllowed, wipeDemoData } from "../../src/demo/reset.js";
 import { createRevgasClient } from "../../src/revgas/httpClient.js";
 import { loadConfig } from "../../src/config.js";
@@ -50,6 +50,7 @@ describe("wipeDemoData", () => {
     const [c] = await db.insert(conversations).values({ phone: "86999998888" }).returning();
     await db.insert(messages).values({ conversationId: c!.id, author: "customer", text: "oi" });
     await db.insert(llmTurns).values({ conversationId: c!.id, role: "user", content: "oi" });
+    await db.insert(llmUsage).values({ conversationId: c!.id, model: "claude-opus-5-5", inputTokens: 1, outputTokens: 1 });
     await db.insert(orderDrafts).values({ conversationId: c!.id, status: "created", payload: {}, totalCents: 1 });
     await db.insert(handoffs).values({ conversationId: c!.id, reason: "x" });
     await db.insert(customerProfiles).values({ phone: "86999998888", name: "Joana" });
@@ -62,7 +63,7 @@ describe("wipeDemoData", () => {
 
     const counts = await wipeDemoData(db);
 
-    expect(counts).toEqual({ conversations: 1, messages: 1, llmTurns: 1, orderDrafts: 1, handoffs: 1, customerProfiles: 1, simulatedSales: 1 });
+    expect(counts).toEqual({ conversations: 1, messages: 1, llmTurns: 1, llmUsage: 1, orderDrafts: 1, handoffs: 1, customerProfiles: 1, simulatedSales: 1 });
     for (const t of [conversations, messages, llmTurns, orderDrafts, handoffs, customerProfiles, simulatedSales]) {
       expect(await db.select().from(t)).toHaveLength(0);
     }

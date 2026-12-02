@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   bigserial,
+  boolean,
   index,
   integer,
   jsonb,
@@ -116,6 +117,29 @@ export const llmTurns = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("llm_turns_conversation_idx").on(t.conversationId, t.id)],
+);
+
+/**
+ * Tokens of each Claude response (one row per step: a fallback answer is a second step with its own
+ * model). Kept apart from llm_turns, which stays as the API returned it. Cost is computed on read,
+ * from agent/pricing.ts, so a price change needs no migration.
+ */
+export const llmUsage = pgTable(
+  "llm_usage",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id),
+    createdAt: createdAt(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull(),
+    outputTokens: integer("output_tokens").notNull(),
+    cacheCreationInputTokens: integer("cache_creation_input_tokens").notNull().default(0),
+    cacheReadInputTokens: integer("cache_read_input_tokens").notNull().default(0),
+    fallback: boolean("fallback").notNull().default(false),
+  },
+  (t) => [index("llm_usage_conversation_idx").on(t.conversationId), index("llm_usage_created_idx").on(t.createdAt)],
 );
 
 export const orderDrafts = pgTable(

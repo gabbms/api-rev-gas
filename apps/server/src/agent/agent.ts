@@ -4,6 +4,7 @@ import type { Db } from "../db/client.js";
 import { llmTurns } from "../db/schema.js";
 import { systemPromptFor } from "./systemPrompt.js";
 import { runTool, toolDefinitionsFor, type AgentDeps, type ToolContext } from "./tools.js";
+import { recordUsage } from "./usage.js";
 
 export type { AgentDeps, ToolContext } from "./tools.js";
 
@@ -96,6 +97,8 @@ export async function runAgentTurn(
       fallbacks: "default",
     });
     logInputTransformations(ctx.conversationId, response.input_transformations);
+    // Before the refusal check: a refused request is billed too.
+    await recordUsage(deps.db, ctx.conversationId, response);
 
     // Checked before reading content. A refused turn is not stored; the next customer
     // message simply follows the last stored user turn.
